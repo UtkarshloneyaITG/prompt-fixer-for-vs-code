@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="PromptPilot">
+  <rect width="128" height="128" rx="28" fill="#1849D6"/>
+  <!-- flight path: the prompt on its way, cleaned up -->
+  <circle cx="22" cy="104" r="4" fill="#8FB1FF"/>
+  <circle cx="35" cy="95" r="4.5" fill="#B5CCFF"/>
+  <circle cx="49" cy="87" r="5" fill="#DCE7FF"/>
+  <!-- paper plane: upper wing, lower wing, fold -->
+  <path d="M24 58 L104 24 L60 72 Z" fill="#FFFFFF"/>
+  <path d="M60 72 L104 24 L78 102 Z" fill="#C9DAFF"/>
+  <path d="M60 72 L66 94 L72 82 Z" fill="#8FB1FF"/>
+</svg>

@@ -1,0 +1,15 @@
+.vscode-test/**
+.vscode-test.mjs
+.gitignore
+src/**
+test/**
+scripts/**
+out/test/**
+**/*.map
+vitest.config.ts
+tsconfig.json
+eval-results.json
+*.vsix
+claude-plugin/promptpilot/tests/**
+claude-plugin/promptpilot/tsconfig.json
+claude-plugin/promptpilot/.claude-plugin/types/**

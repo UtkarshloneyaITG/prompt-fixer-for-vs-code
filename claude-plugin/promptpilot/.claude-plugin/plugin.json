@@ -1,0 +1,9 @@
+{
+  "name": "promptpilot",
+  "version": "0.1.0",
+  "description": "Corrects the spelling and grammar of prompts you send, through the PromptPilot VS Code extension.",
+  "license": "MIT",
+  "author": {
+    "name": "PromptPilot"
+  }
+}

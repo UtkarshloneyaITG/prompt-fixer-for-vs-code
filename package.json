@@ -1,0 +1,291 @@
+{
+  "name": "promptpilot",
+  "displayName": "PromptPilot — Prompt Auto-Corrector for Claude Code",
+  "description": "Fixes spelling, grammar and clarity in your Claude Code prompts when you press Send, without touching code, paths or identifiers.",
+  "version": "0.1.0",
+  "publisher": "promptpilot",
+  "icon": "media/logo.png",
+  "galleryBanner": {
+    "color": "#1849D6",
+    "theme": "dark"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/promptpilot/promptpilot"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other",
+    "AI"
+  ],
+  "keywords": [
+    "claude",
+    "claude code",
+    "prompt",
+    "grammar",
+    "spelling"
+  ],
+  "main": "./out/src/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "promptpilot.showMenu",
+        "title": "Show Menu",
+        "category": "PromptPilot"
+      },
+      {
+        "command": "promptpilot.correctSelection",
+        "title": "Correct Selection",
+        "category": "PromptPilot"
+      },
+      {
+        "command": "promptpilot.correctSelectionToClaude",
+        "title": "Correct Selection and Open in Claude Code",
+        "category": "PromptPilot"
+      },
+      {
+        "command": "promptpilot.toggleAutoCorrect",
+        "title": "Toggle Automatic Correction",
+        "category": "PromptPilot"
+      },
+      {
+        "command": "promptpilot.undoLastCorrection",
+        "title": "Undo Last Correction",
+        "category": "PromptPilot"
+      },
+      {
+        "command": "promptpilot.showLastCorrection",
+        "title": "Show Last Correction",
+        "category": "PromptPilot"
+      },
+      {
+        "command": "promptpilot.setMode",
+        "title": "Set Correction Mode",
+        "category": "PromptPilot"
+      },
+      {
+        "command": "promptpilot.selectProvider",
+        "title": "Select AI Provider",
+        "category": "PromptPilot"
+      },
+      {
+        "command": "promptpilot.selectModel",
+        "title": "Select Model",
+        "category": "PromptPilot"
+      },
+      {
+        "command": "promptpilot.setApiKey",
+        "title": "Set API Key",
+        "category": "PromptPilot"
+      },
+      {
+        "command": "promptpilot.removeApiKey",
+        "title": "Remove API Key",
+        "category": "PromptPilot"
+      },
+      {
+        "command": "promptpilot.testConnection",
+        "title": "Test API Connection",
+        "category": "PromptPilot"
+      },
+      {
+        "command": "promptpilot.connectClaudeCode",
+        "title": "Connect to Claude Code",
+        "category": "PromptPilot"
+      },
+      {
+        "command": "promptpilot.showHistory",
+        "title": "Show Correction History",
+        "category": "PromptPilot"
+      },
+      {
+        "command": "promptpilot.clearHistory",
+        "title": "Clear Correction History",
+        "category": "PromptPilot"
+      },
+      {
+        "command": "promptpilot.openSettings",
+        "title": "Open Settings",
+        "category": "PromptPilot",
+        "icon": "$(link-external)"
+      }
+    ],
+    "configuration": {
+      "title": "PromptPilot",
+      "properties": {
+        "promptpilot.enabled": {
+          "type": "boolean",
+          "default": true,
+          "order": 0,
+          "description": "Turn PromptPilot on or off entirely."
+        },
+        "promptpilot.autoCorrect": {
+          "type": "boolean",
+          "default": true,
+          "order": 1,
+          "description": "Correct prompts automatically when you press Send in Claude Code (requires PromptPilot: Connect to Claude Code)."
+        },
+        "promptpilot.mode": {
+          "type": "string",
+          "enum": [
+            "quick",
+            "improve",
+            "enhance"
+          ],
+          "enumDescriptions": [
+            "Spelling, grammar, punctuation and capitalization only.",
+            "Also improves clarity and readability, keeping your structure.",
+            "Also organizes long instructions into readable sections. Never adds requirements."
+          ],
+          "default": "quick",
+          "order": 2,
+          "description": "How much PromptPilot may change your wording."
+        },
+        "promptpilot.outputLanguage": {
+          "type": "string",
+          "enum": [
+            "keep",
+            "english"
+          ],
+          "enumDescriptions": [
+            "Fix the English parts; leave Hinglish and other languages as written.",
+            "Translate Hinglish or any other language into clear English."
+          ],
+          "default": "keep",
+          "order": 3,
+          "description": "The language Claude receives your prompt in."
+        },
+        "promptpilot.provider": {
+          "type": "string",
+          "enum": [
+            "nvidia",
+            "anthropic",
+            "openai-compatible"
+          ],
+          "enumDescriptions": [
+            "NVIDIA API catalog (integrate.api.nvidia.com). Free keys at build.nvidia.com.",
+            "Anthropic Claude API.",
+            "Any OpenAI-style /chat/completions endpoint; set promptpilot.baseUrl."
+          ],
+          "default": "nvidia",
+          "order": 4,
+          "markdownDescription": "AI provider used for corrections. **Your prompt text is sent to this provider** using your own API key (code, paths and identifiers are masked first)."
+        },
+        "promptpilot.model": {
+          "type": "string",
+          "default": "",
+          "order": 5,
+          "markdownDescription": "Model ID. Empty uses the provider default: `google/gemma-4-31b-it` for NVIDIA, `claude-opus-5-5` for Anthropic. Use **PromptPilot: Select Model** to pick from your provider list."
+        },
+        "promptpilot.effort": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            ""
+          ],
+          "enumDescriptions": [
+            "Fastest.",
+            "",
+            "",
+            "Don't send an effort level (for models that don't support it)."
+          ],
+          "default": "low",
+          "order": 6,
+          "description": "Reasoning effort requested from Anthropic models. Ignored by other providers."
+        },
+        "promptpilot.preview": {
+          "type": "boolean",
+          "default": false,
+          "order": 7,
+          "description": "Show the original and corrected prompt side by side and ask before sending."
+        },
+        "promptpilot.timeoutMs": {
+          "type": "number",
+          "default": 8000,
+          "minimum": 1000,
+          "maximum": 25000,
+          "order": 8,
+          "description": "Give up on a correction after this many milliseconds and send the original prompt."
+        },
+        "promptpilot.maxPromptBytes": {
+          "type": "number",
+          "default": 20480,
+          "minimum": 256,
+          "maximum": 200000,
+          "order": 9,
+          "description": "Prompts larger than this (UTF-8 bytes) are sent unchanged and never leave your machine."
+        },
+        "promptpilot.history.enabled": {
+          "type": "boolean",
+          "default": false,
+          "order": 10,
+          "description": "Keep the last 50 corrections (original and corrected text) in VS Code's local storage."
+        },
+        "promptpilot.baseUrl": {
+          "type": "string",
+          "default": "",
+          "order": 11,
+          "markdownDescription": "Base URL for the `openai-compatible` provider, for example `https://api.openai.com/v1`. Ignored for NVIDIA and Anthropic."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "promptpilot",
+          "title": "PromptPilot",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "promptpilot": [
+        {
+          "type": "webview",
+          "id": "promptpilot.settingsView",
+          "name": "Settings"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "promptpilot.openSettings",
+          "when": "view == promptpilot.settingsView",
+          "group": "navigation"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "watch": "tsc -p . -w",
+    "test": "vitest run",
+    "test:integration": "npm run build && vscode-test",
+    "test:mod": "claude plugin test claude-plugin/promptpilot",
+    "eval": "npm run build && node scripts/eval.mjs",
+    "package": "vsce package",
+    "vscode:prepublish": "npm run build"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.3.0"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.20.5",
+    "@types/vscode": "~1.90.0",
+    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.0",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.0"
+  }
+}

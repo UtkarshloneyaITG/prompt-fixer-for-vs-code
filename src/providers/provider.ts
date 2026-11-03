@@ -1,0 +1,66 @@
+// Pieces every provider shares: strict parsing of the model's answer and user-facing failure text.
+import { ProviderError, type CorrectionResult, type FailureReason } from '../types'
+
+/**
+ * Never trust model output: anything but the exact shape is rejected.
+ * Models without structured output may wrap the JSON in reasoning or a code fence,
+ * so the outermost object is extracted first.
+ */
+export function parseCorrection(text: string): CorrectionResult {
+  const body = text.replace(/<think>[\s\S]*?<\/think>/gi, '')
+  const start = body.indexOf('{')
+  const end = body.lastIndexOf('}')
+  let data: unknown
+  try {
+    data = JSON.parse(body.slice(start, end + 1))
+  } catch {
+    throw new ProviderError('invalid-response', 'The model did not return valid JSON')
+  }
+  const d = data as Record<string, unknown>
+  if (
+    start < 0 || typeof d !== 'object' || d === null ||
+    typeof d.corrected !== 'string' ||
+    typeof d.changed !== 'boolean' ||
+    typeof d.confidence !== 'number' || !(d.confidence >= 0 && d.confidence <= 1)
+  ) {
+    throw new ProviderError('invalid-response', 'The model returned an unexpected JSON shape')
+  }
+  return { corrected: d.corrected, changed: d.changed, confidence: d.confidence }
+}
+
+const MESSAGES: Record<FailureReason, string> = {
+  'invalid-key': 'The API key was rejected. Run "PromptPilot: Set API Key".',
+  'no-credits': 'Your provider account has run out of credits.',
+  permission: 'This API key is not allowed to use the configured model.',
+  'model-not-found': 'The configured model was not found. Check "promptpilot.model".',
+  'rate-limited': 'Provider rate limit reached. Try again shortly.',
+  'provider-unavailable': 'The provider is temporarily unavailable or overloaded.',
+  timeout: 'The correction timed out.',
+  cancelled: 'The correction was cancelled.',
+  network: 'Could not reach the provider. Check your network connection.',
+  refused: 'The model declined to correct this prompt.',
+  'invalid-response': 'The model returned an invalid response.',
+  'low-confidence': 'The model was not confident the correction kept your meaning.',
+  'placeholder-mismatch': 'The correction altered protected code or identifiers, so it was discarded.',
+  'intent-changed': 'The correction looked like it changed your meaning, so it was discarded.',
+  unknown: 'The correction failed unexpectedly.',
+}
+
+export const describeFailure = (reason: FailureReason) => MESSAGES[reason]
+
+// Provider error bodies are never forwarded, only the classified reason, so a key can't leak through them.
+export const providerError = (reason: FailureReason) => new ProviderError(reason, MESSAGES[reason])
+
+/** An aborted request: a deadline (AbortSignal.timeout) is a timeout, anything else a cancellation. */
+export const abortReason = (signal?: AbortSignal): FailureReason =>
+  (signal?.reason as Error | undefined)?.name === 'TimeoutError' ? 'timeout' : 'cancelled'
+
+export function reasonForStatus(status: number, body = ''): FailureReason {
+  if (status === 402 || /credit|quota|billing/i.test(body)) return 'no-credits'
+  if (status === 401) return 'invalid-key'
+  if (status === 403) return 'permission'
+  if (status === 404) return 'model-not-found'
+  if (status === 429) return 'rate-limited'
+  if (status >= 500) return 'provider-unavailable'
+  return 'invalid-response'
+}

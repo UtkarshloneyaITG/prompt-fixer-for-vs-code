@@ -1,0 +1,100 @@
+import * as assert from 'node:assert'
+import { request } from 'node:http'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import * as vscode from 'vscode'
+import { BRIDGE_FILE, type BridgeInfo } from '../../src/bridge/server'
+
+interface Api {
+  bridgeInfo(): BridgeInfo | undefined
+}
+
+function post(info: BridgeInfo, body: unknown) {
+  return new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+    const req = request(
+      { host: '127.0.0.1', port: info.port, path: '/v1/correct', method: 'POST', headers: { 'content-type': 'application/json', 'x-promptpilot-token': info.token } },
+      (res) => {
+        let data = ''
+        res.on('data', (c) => (data += c))
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: JSON.parse(data) }))
+      },
+    )
+    req.on('error', reject)
+    req.end(JSON.stringify(body))
+  })
+}
+
+suite('PromptPilot extension', () => {
+  let api: Api
+
+  suiteSetup(async () => {
+    const ext = vscode.extensions.getExtension<Api>('promptpilot.promptpilot')
+    assert.ok(ext, 'extension is installed in the test host')
+    api = await ext.activate()
+  })
+
+  test('registers every contributed command', async () => {
+    const all = await vscode.commands.getCommands(true)
+    for (const id of ['promptpilot.showMenu', 'promptpilot.correctSelection', 'promptpilot.toggleAutoCorrect', 'promptpilot.undoLastCorrection', 'promptpilot.setApiKey', 'promptpilot.testConnection', 'promptpilot.connectClaudeCode']) {
+      assert.ok(all.includes(id), `${id} is registered`)
+    }
+  })
+
+  test('starts the bridge and publishes it for the Claude Code mod', () => {
+    const info = api.bridgeInfo()
+    assert.ok(info && info.port > 0)
+    assert.ok(existsSync(BRIDGE_FILE))
+    assert.strictEqual(JSON.parse(readFileSync(BRIDGE_FILE, 'utf8')).token, info.token)
+  })
+
+  test('passes the original prompt through when no API key is set', async () => {
+    const r = await post(api.bridgeInfo()!, { text: 'fix teh bug', origin: 'composer' })
+    assert.deepStrictEqual(r, { status: 200, body: { action: 'pass' } })
+  })
+
+  test('passes prompts through when automatic correction is off', async () => {
+    await vscode.workspace.getConfiguration('promptpilot').update('autoCorrect', false, vscode.ConfigurationTarget.Global)
+    try {
+      const r = await post(api.bridgeInfo()!, { text: 'fix teh bug', origin: 'composer' })
+      assert.deepStrictEqual(r.body, { action: 'pass' })
+    } finally {
+      await vscode.workspace.getConfiguration('promptpilot').update('autoCorrect', undefined, vscode.ConfigurationTarget.Global)
+    }
+  })
+
+  test('opens the settings page in one tab, however often it is asked for', async () => {
+    await vscode.commands.executeCommand('promptpilot.openSettings')
+    await vscode.commands.executeCommand('promptpilot.openSettings')
+    const find = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.label === 'PromptPilot Settings')
+    // The tab list updates shortly after the panel is created.
+    for (let i = 0; i < 30 && !find().length; i++) await new Promise((r) => setTimeout(r, 100))
+    const tabs = find()
+    assert.strictEqual(tabs.length, 1, `tabs: ${vscode.window.tabGroups.all.flatMap((g) => g.tabs).map((t) => t.label).join(', ')}`)
+    await vscode.window.tabGroups.close(tabs)
+  })
+
+  test('adds the PromptPilot sidebar view', async () => {
+    await vscode.commands.executeCommand('workbench.view.extension.promptpilot')
+    await vscode.commands.executeCommand('promptpilot.settingsView.focus')
+  })
+
+  test('defaults the output language to keep', () => {
+    assert.strictEqual(vscode.workspace.getConfiguration('promptpilot').get('outputLanguage'), 'keep')
+  })
+
+  test('Connect installs the mod so Claude Code records it as enabled', async function () {
+    const dir = process.env.CLAUDE_CONFIG_DIR
+    assert.ok(dir && !dir.includes('.claude'), 'runs only against the throwaway Claude config folder')
+    const settings = join(dir, 'settings.json')
+    assert.ok(!existsSync(settings) || !readFileSync(settings, 'utf8').includes('promptpilot@promptpilot'), 'starts unconnected')
+
+    const ok = await vscode.commands.executeCommand<boolean>('promptpilot.connectClaudeCode')
+    assert.strictEqual(ok, true)
+    assert.strictEqual(JSON.parse(readFileSync(settings, 'utf8')).enabledPlugins['promptpilot@promptpilot'], true)
+  })
+
+  test('never writes API keys to settings', async () => {
+    const inspect = vscode.workspace.getConfiguration('promptpilot').inspect('apiKey')
+    assert.strictEqual(inspect?.globalValue, undefined)
+  })
+})

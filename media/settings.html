@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{csp}}; script-src 'nonce-{{nonce}}'; img-src {{csp}};">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PromptPilot Settings</title>
+<link rel="stylesheet" href="{{css}}">
+</head>
+<body data-layout="{{layout}}">
+<main class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <svg class="logo" width="40" height="40" viewBox="0 0 128 128" aria-hidden="true">
+        <rect width="128" height="128" rx="28" fill="#1849D6"/>
+        <circle cx="22" cy="104" r="4" fill="#8FB1FF"/><circle cx="35" cy="95" r="4.5" fill="#B5CCFF"/><circle cx="49" cy="87" r="5" fill="#DCE7FF"/>
+        <path d="M24 58 L104 24 L60 72 Z" fill="#FFFFFF"/><path d="M60 72 L104 24 L78 102 Z" fill="#C9DAFF"/><path d="M60 72 L66 94 L72 82 Z" fill="#8FB1FF"/>
+      </svg>
+      <div>
+        <h1>PromptPilot</h1>
+        <p class="muted">Fixes spelling and grammar in your Claude Code prompts before Claude reads them.</p>
+      </div>
+    </div>
+    <div class="master">
+      <span id="masterLabel">PromptPilot is ON</span>
+      <button type="button" class="switch" role="switch" data-setting="enabled" aria-checked="true" aria-labelledby="masterLabel"><span></span></button>
+    </div>
+  </header>
+
+  <div class="status-row">
+    <div class="status-card">
+      <span class="dot" id="claudeDot" aria-hidden="true"></span>
+      <div class="grow">
+        <div class="strong" id="claudeTitle">Checking Claude Code…</div>
+        <div class="muted" id="claudeText"></div>
+      </div>
+      <button type="button" class="secondary" id="connectBtn">Connect</button>
+    </div>
+    <div class="status-card">
+      <span class="dot" id="keyDot" aria-hidden="true"></span>
+      <div class="grow">
+        <div class="strong" id="keyTitle">API key</div>
+        <div class="muted" id="keyText"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="columns">
+    <div class="main-col">
+
+      <section class="card">
+        <h2>AI provider and key</h2>
+
+        <div class="field">
+          <span class="label" id="providerLabel">Provider</span>
+          <div class="choices" role="radiogroup" aria-labelledby="providerLabel" data-setting="provider">
+            <button type="button" role="radio" data-value="nvidia">NVIDIA (free)</button>
+            <button type="button" role="radio" data-value="anthropic">Anthropic</button>
+            <button type="button" role="radio" data-value="openai-compatible">OpenAI-compatible</button>
+          </div>
+        </div>
+
+        <div class="field" id="baseUrlField" hidden>
+          <label class="label" for="baseUrl">API base URL</label>
+          <input id="baseUrl" type="url" data-setting="baseUrl" placeholder="https://api.openai.com/v1" spellcheck="false">
+        </div>
+
+        <div class="field">
+          <label class="label" for="apiKey">API key</label>
+          <div class="row">
+            <input id="apiKey" type="password" autocomplete="off" spellcheck="false" class="mono grow">
+            <button type="button" class="secondary" id="showKey">Show</button>
+            <button type="button" class="primary" id="saveKey">Save key</button>
+            <button type="button" class="secondary" id="removeKey" hidden>Remove</button>
+          </div>
+          <span class="muted" id="keyHelp">Stored in your OS keychain, never in settings files.</span>
+          <span class="message" id="keyMessage" role="status"></span>
+        </div>
+
+        <div class="row end">
+          <div class="field grow">
+            <label class="label" for="model">Model</label>
+            <input id="model" list="modelList" data-setting="model" spellcheck="false" class="mono">
+            <datalist id="modelList"></datalist>
+          </div>
+          <div class="field" id="effortField" hidden>
+            <label class="label" for="effort">Effort</label>
+            <select id="effort" data-setting="effort">
+              <option value="low">Low (fastest)</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              <option value="">Not sent</option>
+            </select>
+          </div>
+          <button type="button" class="secondary" id="testBtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7V3M15 7V3M6 7h12v4a6 6 0 01-12 0V7zM12 17v4"/></svg>
+            Test connection
+          </button>
+        </div>
+        <span class="message" id="testMessage" role="status"></span>
+      </section>
+
+      <section class="card">
+        <h2>Correction</h2>
+
+        <div class="toggle-row">
+          <div>
+            <div class="strong" id="autoLabel">Correct automatically</div>
+            <div class="muted">Fix each prompt when you press Send in Claude Code.</div>
+          </div>
+          <button type="button" class="switch" role="switch" data-setting="autoCorrect" aria-labelledby="autoLabel"><span></span></button>
+        </div>
+
+        <div class="field">
+          <span class="label" id="modeLabel">How much to change</span>
+          <div class="cards3" role="radiogroup" aria-labelledby="modeLabel" data-setting="mode">
+            <button type="button" role="radio" class="option" data-value="quick"><span class="strong">Quick Fix</span><span class="muted">Spelling, grammar and punctuation only.</span></button>
+            <button type="button" role="radio" class="option" data-value="improve"><span class="strong">Improve</span><span class="muted">Also clearer sentences. Keeps your structure.</span></button>
+            <button type="button" role="radio" class="option" data-value="enhance"><span class="strong">Enhance</span><span class="muted">Also organizes long instructions. Adds nothing.</span></button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label" id="langLabel">Output language</span>
+          <div class="cards2" role="radiogroup" aria-labelledby="langLabel" data-setting="outputLanguage">
+            <button type="button" role="radio" class="option" data-value="keep"><span class="strong">Keep my language</span><span class="muted">Fix the English parts; leave Hinglish and other words as written.</span><span class="mono example">login fix kar do → Login fix kar do.</span></button>
+            <button type="button" role="radio" class="option" data-value="english"><span class="strong">Translate to English</span><span class="muted">Hinglish or any other language becomes clear English.</span><span class="mono example">login fix kar do → Fix the login.</span></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Before sending</h2>
+
+        <div class="toggle-row">
+          <div>
+            <div class="strong" id="previewLabel">Preview before sending</div>
+            <div class="muted">Show original and corrected side by side, and ask which to send.</div>
+          </div>
+          <button type="button" class="switch" role="switch" data-setting="preview" aria-labelledby="previewLabel"><span></span></button>
+        </div>
+
+        <div class="toggle-row">
+          <div>
+            <div class="strong" id="historyLabel">Keep correction history</div>
+            <div class="muted">Saves your last 50 corrections on this computer. Turning it off deletes them.</div>
+          </div>
+          <button type="button" class="switch" role="switch" data-setting="history.enabled" aria-labelledby="historyLabel"><span></span></button>
+        </div>
+
+        <div class="row">
+          <div class="field grow">
+            <label class="label" for="timeout">Give up after</label>
+            <select id="timeout" data-setting="timeoutMs" data-number>
+              <option value="4000">4 seconds</option>
+              <option value="8000">8 seconds</option>
+              <option value="15000">15 seconds</option>
+              <option value="25000">25 seconds</option>
+            </select>
+            <span class="muted">Then your original prompt is sent.</span>
+          </div>
+          <div class="field grow">
+            <label class="label" for="maxsize">Skip prompts larger than</label>
+            <select id="maxsize" data-setting="maxPromptBytes" data-number>
+              <option value="10240">10 KB</option>
+              <option value="20480">20 KB</option>
+              <option value="51200">50 KB</option>
+            </select>
+            <span class="muted">Large prompts are sent unchanged and never leave your computer.</span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="card side-col">
+      <h2>Try it</h2>
+      <label class="muted" for="tryText">Paste a prompt to see what Claude would receive.</label>
+      <textarea id="tryText" rows="5">bhai login page pe error aa raha hai, src/auth/login.ts check karo aur fix karo</textarea>
+      <button type="button" class="primary" id="tryBtn">Correct</button>
+      <div id="tryResult" hidden>
+        <span class="strong">Claude receives</span>
+        <div class="result" id="tryOutput"></div>
+        <span class="muted legend"><span class="swatch" aria-hidden="true"></span>Protected: never sent to the AI, never changed</span>
+      </div>
+      <span class="message" id="tryMessage" role="status"></span>
+      <p class="muted privacy" id="privacy"></p>
+      <button type="button" class="link" id="openJson">Open all settings in the Settings editor</button>
+    </aside>
+  </div>
+</main>
+<script nonce="{{nonce}}" src="{{js}}"></script>
+</body>
+</html>

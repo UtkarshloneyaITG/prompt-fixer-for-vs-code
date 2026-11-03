@@ -1,0 +1,11 @@
+{
+  "name": "promptpilot",
+  "owner": { "name": "PromptPilot" },
+  "plugins": [
+    {
+      "name": "promptpilot",
+      "source": "./promptpilot",
+      "description": "Corrects the spelling and grammar of prompts you send, through the PromptPilot VS Code extension."
+    }
+  ]
+}
