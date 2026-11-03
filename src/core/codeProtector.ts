@@ -117,6 +117,81 @@ export function protect(text: string): Protected {
   return { masked, tokens }
 }
 
+export interface Segment {
+  /** True for a code block: kept exactly as written and never sent to the model. */
+  block: boolean
+  text: string
+}
+
+const FENCE_RE = /^[ \t]*(```|~~~)/
+const INDENTED_RE = /^(?:\t| {2,})\S/
+
+// Blocks Claude Code itself adds to the prompt text: the editor selection (folded in when a message
+// is queued), the open file, diagnostics, reminders, and pasted text between paste markers.
+const ATTACHED_BLOCK_RE = /<(ide_selection|ide_opened_file|ide_diagnostics|system-reminder|pasted_content)\b[^>]*>[\s\S]*?<\/\1\b[^>]*>/g
+
+/**
+ * Splits a prompt into the user's own words and everything else, which is kept exactly as written
+ * and never sent to the model: blocks Claude Code attached, fenced code (``` or ~~~), and unfenced
+ * runs of code (lines with a code signal, plus the indented or blank lines between them).
+ * Joining the segments gives back the text exactly.
+ */
+export function splitBlocks(text: string): Segment[] {
+  const segments: Segment[] = []
+  const push = (s: Segment) => {
+    if (!s.text) return
+    const last = segments[segments.length - 1]
+    if (last && last.block === s.block) last.text += s.text
+    else segments.push({ ...s })
+  }
+  let at = 0
+  for (const m of text.matchAll(ATTACHED_BLOCK_RE)) {
+    splitCodeLines(text.slice(at, m.index)).forEach(push)
+    push({ block: true, text: m[0] })
+    at = m.index! + m[0].length
+  }
+  splitCodeLines(text.slice(at)).forEach(push)
+  return segments
+}
+
+function splitCodeLines(text: string): Segment[] {
+  const lines = text.match(/[^\n]*\n|[^\n]+$/g) ?? []
+  const isBlock = new Array<boolean>(lines.length).fill(false)
+
+  let fence: string | undefined
+  lines.forEach((line, i) => {
+    const open = FENCE_RE.exec(line)?.[1]
+    if (fence) {
+      isBlock[i] = true
+      if (open === fence) fence = undefined
+    } else if (open) {
+      fence = open
+      isBlock[i] = true
+    }
+  })
+
+  // Unfenced code: a run of signal, indented or blank lines that holds at least one signal line.
+  const signal = (l: string) => CODE_LINE_SIGNALS.some((re) => re.test(l))
+  for (let i = 0; i < lines.length; i++) {
+    if (isBlock[i] || !signal(lines[i])) continue
+    let start = i
+    let end = i
+    while (start > 0 && !isBlock[start - 1] && INDENTED_RE.test(lines[start - 1])) start--
+    while (end + 1 < lines.length && !isBlock[end + 1] && (signal(lines[end + 1]) || INDENTED_RE.test(lines[end + 1]) || !lines[end + 1].trim())) end++
+    while (end > i && !lines[end].trim()) end-- // a blank line after the code belongs to the words
+    for (let k = start; k <= end; k++) isBlock[k] = true
+    i = end
+  }
+
+  const segments: Segment[] = []
+  lines.forEach((line, i) => {
+    const last = segments[segments.length - 1]
+    if (last && last.block === isBlock[i]) last.text += line
+    else segments.push({ block: isBlock[i], text: line })
+  })
+  return segments
+}
+
 export function restore(masked: string, tokens: readonly string[]): string {
   return masked.replace(PLACEHOLDER_RE, (m, i: string) => tokens[Number(i)] ?? m)
 }

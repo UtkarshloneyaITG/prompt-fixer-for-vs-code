@@ -13,3 +13,5 @@ eval-results.json
 claude-plugin/promptpilot/tests/**
 claude-plugin/promptpilot/tsconfig.json
 claude-plugin/promptpilot/.claude-plugin/types/**
+.env
+.env.*

@@ -1,6 +1,6 @@
 // Any OpenAI-style /chat/completions endpoint. NVIDIA's free API (integrate.api.nvidia.com) is the default.
 import { SYSTEM_PROMPT, userMessage } from '../core/systemPrompt'
-import type { AIProvider, CorrectionResult, PromptInput } from '../types'
+import { ProviderError, type AIProvider, type CorrectionResult, type PromptInput } from '../types'
 import { abortReason, parseCorrection, providerError, reasonForStatus } from './provider'
 
 export const NVIDIA_BASE_URL = 'https://integrate.api.nvidia.com/v1'
@@ -22,11 +22,15 @@ export class OpenAICompatibleProvider implements AIProvider {
         { role: 'system', content: SYSTEM_PROMPT },
         { role: 'user', content: userMessage(input.original, input.mode, input.language) },
       ],
-      Math.min(16000, 1024 + Math.ceil(input.original.length * 1.5)),
+      // Reasoning models (Nemotron Ultra and similar) think before answering, and that thinking
+      // counts against max_tokens; 1k ran out mid-answer on a 148-character prompt.
+      Math.min(16000, 4096 + Math.ceil(input.original.length * 2)),
       signal,
     )
     const choice = data.choices?.[0]
-    if (choice?.finish_reason === 'length') throw providerError('invalid-response')
+    if (choice?.finish_reason === 'length') {
+      throw new ProviderError('invalid-response', 'The answer was cut off before it finished (the model ran out of tokens, often while reasoning)')
+    }
     if (choice?.finish_reason === 'content_filter') throw providerError('refused')
     const content = choice?.message?.content
     if (typeof content !== 'string') throw providerError('invalid-response')

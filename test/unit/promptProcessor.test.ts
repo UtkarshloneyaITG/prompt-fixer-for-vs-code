@@ -40,10 +40,36 @@ describe('processPrompt', () => {
     expect(p.calls[0].original).not.toMatch(/API_KEY|\.env|example\.com/)
   })
 
+  // Seen from poolside/laguna-xs-2.1: "Convert ```js…``` to async/await". The block now never reaches the model,
+  // so it stays exactly where it was however the model rewrites the words around it.
+  it('keeps a code block in place when the model rewrites the words around it', async () => {
+    const text = 'convert this to async await\n```js\nfetch(url)\n```\nand add error handeling'
+    const p = fix((s) => (s.startsWith('convert') ? 'Convert this to async/await' : 'and add error handling.'))
+    const r = await processPrompt(text, p, opts)
+    expect(r).toMatchObject({ status: 'corrected', corrected: 'Convert this to async/await\n```js\nfetch(url)\n```\nand add error handling.' })
+  })
+
+  it('leaves a code block that is already on its own lines alone', async () => {
+    const text = 'fix teh type error:\n```ts\nconst a: number = "x"\n```'
+    const r = await processPrompt(text, fix((s) => s.replace('fix teh', 'Fix the')), opts)
+    expect(r).toMatchObject({ status: 'corrected', corrected: 'Fix the type error:\n```ts\nconst a: number = "x"\n```' })
+  })
+
   it('returns already-correct prompts unchanged', async () => {
     const p = provider((i) => ({ corrected: i.original, changed: false, confidence: 1 }))
     const r = await processPrompt('Please add unit tests for the parser.', p, opts)
     expect(r.status).toBe('unchanged')
+  })
+
+  // The model may answer an already-correct prompt with an empty "corrected" to save time.
+  it('accepts "no change" with an empty corrected text', async () => {
+    const p = provider(() => ({ corrected: '', changed: false, confidence: 1 }))
+    expect(await processPrompt('Add tests for the parser.', p, opts)).toMatchObject({ status: 'unchanged' })
+  })
+
+  it('never sends an empty prompt when the model claims a change but returns nothing', async () => {
+    const p = provider(() => ({ corrected: '  ', changed: true, confidence: 0.9 }))
+    expect(await processPrompt('fix it', p, opts)).toMatchObject({ status: 'failed', reason: 'invalid-response', original: 'fix it' })
   })
 
   it('treats changed=false as unchanged even if the text differs', async () => {
@@ -121,6 +147,83 @@ describe('processPrompt', () => {
     const started = performance.now()
     await processPrompt(text, provider((i) => ({ corrected: i.original, changed: false, confidence: 1 })), opts)
     expect(performance.now() - started).toBeLessThan(100)
+  })
+})
+
+describe('processPrompt with pasted code', () => {
+  const block = '```tsx\nexport function Visibility() {\n  return <div>{items.map((i) => i.name)}</div>\n}\n```'
+
+  it('never sends a code block to the provider, not even as a placeholder', async () => {
+    const p = fix((s) => s.replace('teh', 'the').replace(/^i /, 'I ').replace('componentes', 'components'))
+    const r = await processPrompt(`i found teh same problem here\n${block}\nand in other componentes too`, p, opts)
+    expect(p.calls.map((c) => c.original)).toEqual(['i found teh same problem here', 'and in other componentes too'])
+    expect(r).toMatchObject({ status: 'corrected', corrected: `I found the same problem here\n${block}\nand in other components too` })
+  })
+
+  it('keeps unfenced pasted code (indented lines) out of the request too', async () => {
+    const code = 'function add(a, b) {\n  const sum = a + b\n  return sum\n}'
+    const p = fix((s) => s.replace('teh', 'the'))
+    const r = await processPrompt(`fix teh bug in this:\n${code}\nthanks`, p, opts)
+    expect(p.calls.map((c) => c.original).join('|')).not.toMatch(/sum|return/)
+    expect(r).toMatchObject({ status: 'corrected', corrected: `fix the bug in this:\n${code}\nthanks` })
+  })
+
+  it('keeps the other pieces corrected when one piece fails', async () => {
+    const p = provider((i) => {
+      if (i.original.includes('second')) throw new ProviderError('invalid-response', 'x')
+      return { corrected: i.original.replace('teh', 'the'), changed: true, confidence: 0.9 }
+    })
+    const r = await processPrompt(`fix teh first one\n${block}\nand teh second one`, p, opts)
+    expect(r).toMatchObject({ status: 'corrected', corrected: `fix the first one\n${block}\nand teh second one` })
+  })
+
+  it('fails only when every piece fails, and still keeps the original', async () => {
+    const p = provider(() => {
+      throw new ProviderError('timeout', 'x')
+    })
+    const text = `fix teh first one\n${block}\nand teh second one`
+    expect(await processPrompt(text, p, opts)).toMatchObject({ status: 'failed', reason: 'timeout', original: text })
+  })
+
+  it('does not count pasted code against the size limit', async () => {
+    const big = '```js\n' + 'const x = 1\n'.repeat(3000) + '```'
+    const p = fix((s) => s.replace('teh', 'the'))
+    const r = await processPrompt(`look at teh loop\n${big}`, p, { ...opts, maxBytes: 20480 })
+    expect(r).toMatchObject({ status: 'corrected', corrected: `look at the loop\n${big}` })
+  })
+
+  // The exact shape Claude Code produced for a queued message with an editor selection (seen 2026-11-03):
+  // the selection rides inside the prompt text, ahead of what the user typed.
+  it('corrects only what was typed, never the selection Claude Code attached', async () => {
+    const selection =
+      '<ide_selection>The user selected the lines 851 to 910 from d:\\ADO\\src\\VisibilityPage.tsx:\n' +
+      '        <div className="vsx-fig">\r\n          <span className="vsx-fig__label">Cited most</span>\r\n' +
+      '\n\nThis may or may not be related to the current task.</ide_selection>'
+    const typed = 'i found the same problem with other componentes too'
+    const p = fix((s) => s.replace(/^i /, 'I ').replace('componentes', 'components'))
+    const r = await processPrompt(`${selection}\n${typed}`, p, opts)
+    expect(p.calls.map((c) => c.original)).toEqual([typed])
+    expect(r).toMatchObject({ status: 'corrected', corrected: `${selection}\nI found the same problem with other components too` })
+  })
+
+  it.each(['ide_opened_file', 'system-reminder', 'ide_diagnostics'])('never sends an attached <%s> block', async (tag) => {
+    const p = fix((s) => s.replace('teh', 'the'))
+    const r = await processPrompt(`<${tag}>do not touch teh contents</${tag}>\nfix teh bug`, p, opts)
+    expect(p.calls.map((c) => c.original)).toEqual(['fix teh bug'])
+    expect(r).toMatchObject({ status: 'corrected', corrected: `<${tag}>do not touch teh contents</${tag}>\nfix the bug` })
+  })
+
+  it('leaves a pasted block (between paste markers) exactly as pasted', async () => {
+    const paste = '<pasted_content id="a1">\nteh pasted text stays\n</pasted_content id="a1">'
+    const p = fix((s) => s.replace('teh', 'the'))
+    const r = await processPrompt(`look at teh error\n${paste}`, p, opts)
+    expect(r).toMatchObject({ status: 'corrected', corrected: `look at the error\n${paste}` })
+  })
+
+  it('skips a prompt that is only code', async () => {
+    const p = fix((s) => s)
+    expect(await processPrompt(block, p, opts)).toMatchObject({ status: 'skipped', reason: 'nothing-to-correct' })
+    expect(p.calls).toHaveLength(0)
   })
 })
 

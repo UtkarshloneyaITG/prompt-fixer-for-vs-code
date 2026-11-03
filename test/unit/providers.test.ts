@@ -81,6 +81,14 @@ describe('OpenAICompatibleProvider (NVIDIA)', () => {
     expect(await reasonOf(make(hang).testConnection(ac.signal))).toBe('cancelled')
   })
 
+  // Reasoning models spend tokens thinking; running out shows up as finish_reason "length".
+  it('says so when the answer was cut off, and leaves room for reasoning', async () => {
+    const captured: Captured[] = []
+    const err = await make(fakeFetch(200, chat('{"corrected": "Fix', 'length'), captured)).correctPrompt(input).catch((e) => e)
+    expect(err).toMatchObject({ reason: 'invalid-response', message: expect.stringMatching(/cut off/) })
+    expect(JSON.parse(String(captured[0].init.body)).max_tokens).toBeGreaterThanOrEqual(4096)
+  })
+
   it('reports network failure', async () => {
     const f = (async () => {
       throw new TypeError('fetch failed')

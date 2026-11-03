@@ -51,7 +51,12 @@ export class SettingsUI implements vscode.WebviewViewProvider, vscode.Disposable
   private models = new Map<ProviderId, string[]>()
   private readonly disposables: vscode.Disposable[] = []
 
-  constructor(private readonly extensionUri: vscode.Uri, private readonly deps: SettingsDeps) {
+  constructor(
+    private readonly extensionUri: vscode.Uri,
+    private readonly deps: SettingsDeps,
+    /** Shown as the version chip next to the title. */
+    private readonly version: string,
+  ) {
     this.disposables.push(
       vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration('promptpilot') && this.refresh(true)),
       vscode.window.onDidChangeWindowState((w) => w.focused && this.refresh()),
@@ -91,6 +96,7 @@ export class SettingsUI implements vscode.WebviewViewProvider, vscode.Disposable
       .replaceAll('{{css}}', media('settings.css'))
       .replaceAll('{{js}}', media('settings.js'))
       .replaceAll('{{layout}}', layout)
+      .replaceAll('{{version}}', this.version.replace(/[^\w.+-]/g, ''))
     this.webviews.add(webview)
     // A failed action must say so: a silent failure here once left Claude Code unconnected with no sign of it.
     webview.onDidReceiveMessage((m) =>

@@ -27,7 +27,12 @@ body {
 body[data-layout='sidebar'] { padding: 12px 12px 24px; }
 
 .wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
-h1 { margin: 0; font-size: 22px; font-weight: 600; }
+h1 { margin: 0; font-size: 22px; font-weight: 600; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.chip {
+  font-size: 11px; font-weight: 600; line-height: 18px; padding: 0 8px; border-radius: 9px;
+  color: var(--vscode-badge-foreground, #ffffff); background: var(--vscode-badge-background, #616161);
+  font-family: var(--mono); letter-spacing: 0.2px;
+}
 h2 { margin: 0; font-size: 15px; font-weight: 600; }
 p { margin: 0; }
 .muted { color: var(--muted); }

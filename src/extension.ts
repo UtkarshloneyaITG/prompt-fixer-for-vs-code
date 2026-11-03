@@ -374,7 +374,7 @@ export async function activate(context: vscode.ExtensionContext) {
       if (r.status === 'skipped') return { ok: false, text: '', protected: [], message: SKIP_MESSAGES[r.reason] }
       return { ok: false, text: '', protected: [], message: `${r.reason === 'invalid-key' && r.ms === 0 ? r.message : describeFailure(r.reason)} Claude would receive your original prompt.` }
     },
-  })
+  }, String(context.extension.packageJSON.version ?? ''))
   context.subscriptions.push(settingsUI, vscode.window.registerWebviewViewProvider(SettingsUI.viewId, settingsUI))
 
   const register = (id: string, fn: (...a: never[]) => unknown) => context.subscriptions.push(vscode.commands.registerCommand(id, fn))

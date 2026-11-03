@@ -5,3 +5,8 @@ out/
 eval-results.json
 claude-plugin/promptpilot/.claude-plugin/types/
 bench-results.json
+.env
+.env.*
+bench-output.log
+eval-output.log
+eval-output*.log

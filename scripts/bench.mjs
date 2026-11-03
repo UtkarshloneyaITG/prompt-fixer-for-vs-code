@@ -7,7 +7,8 @@ import { writeFileSync } from 'node:fs'
 const require = createRequire(import.meta.url)
 const { runBenchmark } = require('../out/src/benchmark.js')
 
-const key = (process.env.NVIDIA_API_KEY ?? '').trim().replace(/^["']|["']$/g, '')
+// From the shell, or a git-ignored .env read with `node --env-file=.env` (NVIDIA_KEY also accepted).
+const key = (process.env.NVIDIA_API_KEY ?? process.env.NVIDIA_KEY ?? '').trim().replace(/^["']|["']$/g, '')
 // Describe the key without revealing it, so a placeholder or a cut-off paste is obvious.
 const shape = `${key.length} characters, ${key.startsWith('nvapi-') ? 'starts with nvapi-' : 'does NOT start with nvapi-'}`
 if (!key || key.includes('...') || key === 'nvapi-your-key') {

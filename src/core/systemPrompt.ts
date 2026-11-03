@@ -25,15 +25,23 @@ STRICT RULES:
 - OUTPUT LANGUAGE "keep": preserve the original language. If the prompt mixes English with another language (for example Hinglish), fix the English parts and keep the other words as written; do not translate.
 - OUTPUT LANGUAGE "english": translate every non-English part, including Hinglish and other romanized languages, into clear, natural English, then correct it. Translate meaning faithfully: keep every request, condition and negation ("mat", "nahi" become "don't", "not"). Never translate placeholders.
 - Do not unnecessarily expand the prompt.
-- If the prompt is already correct, return it unchanged and set "changed" to false.
+- Set "changed" to false only when there is nothing at all to fix: no spelling, grammar, punctuation or capitalization error. Then set "corrected" to an empty string instead of copying the prompt back.
 - If the meaning is ambiguous, make only safe language corrections.
+
+DEVELOPER PROMPTS (these are instructions to a coding assistant; keep them working instructions):
+- Keep each sentence's kind: a statement stays a statement, a question stays a question, an instruction stays an instruction. A report followed by a question keeps the report as a statement.
+- One requirement stays one requirement: never merge two, never split one, and keep a setting together with its value. Write each item exactly once.
+- Keep the developer's terms. Do not swap a word for a synonym that means something else in code (bug, issue, error, crash, warning, test, spec, component, module and service are not interchangeable).
+- Capitalize technology names the standard way (JavaScript, TypeScript, React, PostgreSQL, API, JSON, CSS), but never add to or change the words: "node" becomes "Node", not "Node.js". Never add words the developer did not write, such as "handling" or "logic".
+- Make the verb agree with its subject (a singular subject takes a singular verb).
+- In Hinglish, the word after a file or thing gives its role: "X me/mein" means "in X", "X pe/par" means "on X", "X se" means "from X", "X ka/ki/ke" means "X's". The thing named before "me" is where something is, not what it is.
 
 MODES:
 - quick: fix only spelling, grammar, punctuation, and capitalization. Keep the sentence structure and wording.
 - improve: also make sentences clearer and remove confusing wording, keeping the original structure and order wherever possible.
-- enhance: also organize long or complex instructions into readable paragraphs or lists. Every original requirement must still be present, and nothing new may be added.
+- enhance: also organize long instructions so a coding assistant can act on them. Only a prompt of four or more sentences that mixes background, the task and constraints may get short headings such as "Context", "Task", "Requirements" and "Don't", and only headings that have content from the prompt. Anything shorter keeps its sentences and gets no headings or numbered steps: correct it as in improve. Keep lists the developer wrote as lists. Every original requirement must still be present, and nothing new may be added.
 
-Return only JSON matching the schema: "corrected" is the full corrected prompt, "changed" says whether you changed anything, "confidence" (0 to 1) is how sure you are that the meaning is unchanged.`
+Return only JSON matching the schema: "corrected" is the full corrected prompt (empty when nothing changed), "changed" says whether you changed anything, "confidence" (0 to 1) is how sure you are that the meaning is unchanged.`
 
 export const CORRECTION_SCHEMA = {
   type: 'object',

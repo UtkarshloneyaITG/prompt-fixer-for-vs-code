@@ -20,7 +20,10 @@ const arg = (name, fallback) => {
 }
 const providerId = arg('provider', process.env.ANTHROPIC_API_KEY && !process.env.NVIDIA_API_KEY ? 'anthropic' : 'nvidia')
 const mode = arg('mode', 'quick')
+const language = arg('language', 'keep')
 const limit = Number(arg('limit', '1000'))
+// --per-category N: the first N prompts of every category, instead of the whole set.
+const perCategory = Number(arg('per-category', '0'))
 // NVIDIA's free tier allows about 40 requests a minute.
 const gapMs = Number(arg('gap', providerId === 'nvidia' ? '1600' : '0'))
 
@@ -28,16 +31,19 @@ const provider =
   providerId === 'anthropic'
     ? new AnthropicProvider({ apiKey: process.env.ANTHROPIC_API_KEY, model: arg('model', 'claude-opus-5-5'), effort: 'low' })
     : new OpenAICompatibleProvider({
-        apiKey: process.env.NVIDIA_API_KEY ?? process.env.OPENAI_API_KEY,
+        apiKey: (process.env.NVIDIA_API_KEY ?? process.env.NVIDIA_KEY ?? process.env.OPENAI_API_KEY ?? '').trim(),
         model: arg('model', 'google/gemma-4-31b-it'),
         baseUrl: arg('base-url', NVIDIA_BASE_URL),
       })
 
-const cases = JSON.parse(readFileSync(new URL('../test/fixtures/prompts.json', import.meta.url), 'utf8')).slice(0, limit)
+const all = JSON.parse(readFileSync(new URL('../test/fixtures/prompts.json', import.meta.url), 'utf8')).map((c, i) => ({ ...c, i }))
+const seen = {}
+const cases = (perCategory ? all.filter((c) => (seen[c.c] = (seen[c.c] ?? 0) + 1) <= perCategory) : all).slice(0, limit)
 const rows = []
 const problems = []
-for (const [i, c] of cases.entries()) {
-  const r = await processPrompt(c.p, provider, { mode, maxBytes: 20480, timeoutMs: 25000 })
+for (const c of cases) {
+  const i = c.i
+  const r = await processPrompt(c.p, provider, { mode, language, maxBytes: 20480, timeoutMs: 25000 })
   const final = r.status === 'corrected' ? r.corrected : r.original
   const lost = c.k.filter((k) => !final.includes(k))
   if (lost.length) problems.push(`#${i} lost ${JSON.stringify(lost)}`)
