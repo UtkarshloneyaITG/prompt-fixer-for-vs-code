@@ -4,7 +4,11 @@ import type { EngineInterface, Register } from 'claude-code'
 // messages from other sessions are never rewritten.
 const USER_ORIGINS = new Set(['composer', 'sdk', 'bridge'])
 
-type Reply = { action: 'send'; text: string } | { action: 'pass' } | { action: 'hold'; reason: string }
+type Reply = { action: 'send'; text: string } | { action: 'pass' } | { action: 'hold'; reason: string } | { action: 'wait'; id: string }
+
+// One request is capped at 30 s, so the bridge answers "wait" after 25 s and the hook asks again.
+// Five rounds cover the longest "give up after" setting (60 s) plus a preview decision.
+const MAX_ROUNDS = 5
 
 export const register: Register = (on) => {
   on('prompt.submit', async ($, e, next) => {
@@ -38,9 +42,13 @@ async function askBridge($: EngineInterface, text: string, origin: string): Prom
     const health = await $.http.fetch(`${base}/health`, { headers })
     if (!health.ok || JSON.parse(health.text).id !== id) return null
 
-    const res = await $.http.fetch(`${base}/correct`, { method: 'POST', headers, body: JSON.stringify({ text, origin }) })
-    if (!res.ok) return null
-    const reply = JSON.parse(res.text) as Reply
+    let res = await $.http.fetch(`${base}/correct`, { method: 'POST', headers, body: JSON.stringify({ text, origin }) })
+    let reply = res.ok ? (JSON.parse(res.text) as Reply) : null
+    for (let round = 1; reply?.action === 'wait' && typeof reply.id === 'string' && round < MAX_ROUNDS; round++) {
+      res = await $.http.fetch(`${base}/result?id=${encodeURIComponent(reply.id)}`, { headers })
+      reply = res.ok ? (JSON.parse(res.text) as Reply) : null
+    }
+    if (!reply) return null
     if (reply.action === 'send' && typeof reply.text === 'string') return reply
     if (reply.action === 'hold' && typeof reply.reason === 'string') return reply
     return null

@@ -77,7 +77,7 @@ Set `promptpilot.preview` to `true` to review each correction before Claude sees
 - **Reject:** send your original.
 - **Edit:** copy the corrected text and put your original back in the Claude input.
 
-If you don't choose within about 25 seconds, your original prompt is sent.
+If you don't choose within a minute, your original prompt is sent.
 
 ## Settings
 
@@ -92,7 +92,7 @@ If you don't choose within about 25 seconds, your original prompt is sent.
 | `promptpilot.baseUrl` | | For `openai-compatible` only |
 | `promptpilot.effort` | `low` | Anthropic only |
 | `promptpilot.preview` | `false` | Ask before sending |
-| `promptpilot.timeoutMs` | `8000` | Then the original is sent |
+| `promptpilot.timeoutMs` | `8000` | Then the original is sent. Up to `60000` (1 minute) |
 | `promptpilot.maxPromptBytes` | `20480` | Larger prompts are sent unchanged and never leave your machine |
 | `promptpilot.history.enabled` | `false` | Keep the last 50 corrections locally |
 

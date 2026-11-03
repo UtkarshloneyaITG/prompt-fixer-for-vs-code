@@ -45,6 +45,34 @@ test('prompts from the VS Code panel (sdk origin) are corrected too', async ($, 
   expect(sent).toEqual(['Fixed.'])
 })
 
+test('a slow correction is collected by asking again', async ($, on) => {
+  const sent: string[] = []
+  const polls: string[] = []
+  mock.env(on, { HOME: '/home/dev' })
+  on('fs.read', ($, e) => ({ value: /[\\/]\.promptpilot[\\/]bridge\.json$/.test(e.path) ? BRIDGE : '' }))
+  on('http.fetch', ($, e) => {
+    const json = (body: unknown) => ({ value: { status: 200, ok: true, headers: {}, text: JSON.stringify(body) } })
+    if (e.url.endsWith('/v1/health')) return json({ ok: true, id: 'b1' })
+    if (e.url.endsWith('/v1/correct')) return json({ action: 'wait', id: 'job1' })
+    polls.push(e.url)
+    return json(polls.length < 2 ? { action: 'wait', id: 'job1' } : { action: 'send', text: 'Fix the bug.' })
+  })
+  on('ui.toast', () => ({ value: undefined }))
+  on('prompt.submit', ($, e) => {
+    sent.push(e.text)
+    return { text: e.text }
+  })
+  await $.prompt.submit({ text: 'fix teh bug', origin: { kind: 'composer' }, wait: false })
+  expect(polls).toEqual(['http://127.0.0.1:4321/v1/result?id=job1', 'http://127.0.0.1:4321/v1/result?id=job1'])
+  expect(sent).toEqual(['Fix the bug.'])
+})
+
+test('gives up after five rounds and sends the original once', async ($, on) => {
+  const { sent } = engine(on, () => ({ action: 'wait', id: 'job1' }))
+  await $.prompt.submit({ text: 'fix teh bug', origin: { kind: 'composer' }, wait: false })
+  expect(sent).toEqual(['fix teh bug'])
+})
+
 test('"pass" sends the original exactly once', async ($, on) => {
   const { sent, toasts } = engine(on, () => ({ action: 'pass' }))
   await $.prompt.submit({ text: 'fix teh bug', origin: { kind: 'composer' }, wait: false })
@@ -76,6 +104,32 @@ test('"hold" drops the prompt and sends nothing', async ($, on) => {
   const result = await $.prompt.submit({ text: 'fix teh bug', origin: { kind: 'composer' }, wait: false })
   expect(sent).toEqual([])
   expect(result).toMatchObject({ drop: 'Edit and resend' })
+})
+
+test('an attached image stays attached when the text is corrected', async ($, on) => {
+  const received: { text: string; attachments?: readonly unknown[] }[] = []
+  mock.env(on, { HOME: '/home/dev' })
+  on('fs.read', ($, e) => ({ value: /[\\/]\.promptpilot[\\/]bridge\.json$/.test(e.path) ? BRIDGE : '' }))
+  on('http.fetch', ($, e) => {
+    const json = (body: unknown) => ({ value: { status: 200, ok: true, headers: {}, text: JSON.stringify(body) } })
+    if (e.url.endsWith('/v1/health')) return json({ ok: true, id: 'b1' })
+    return json({ action: 'send', text: 'Fix the layout in [Image #1].' })
+  })
+  on('ui.toast', () => ({ value: undefined }))
+  on('prompt.submit', ($, e) => {
+    received.push({ text: e.text, attachments: e.attachments })
+    return { text: e.text }
+  })
+  const image = { type: 'image', mediaType: 'image/png', id: 'img1' } as const
+  await $.prompt.submit({ text: 'fix teh layout in [Image #1]', attachments: [image], origin: { kind: 'composer' }, wait: false })
+  expect(received).toEqual([{ text: 'Fix the layout in [Image #1].', attachments: [image] }])
+})
+
+test('an image with no text is passed straight through', async ($, on) => {
+  const { sent, fetched } = engine(on, () => ({ action: 'send', text: 'WRONG' }))
+  await $.prompt.submit({ text: '', attachments: [{ type: 'image', id: 'img1' }], origin: { kind: 'composer' }, wait: false })
+  expect(fetched).toEqual([])
+  expect(sent).toEqual([''])
 })
 
 test('machine-made prompts are never sent to the bridge', async ($, on) => {

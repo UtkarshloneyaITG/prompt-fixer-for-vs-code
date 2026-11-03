@@ -29,10 +29,52 @@ function call(port: number, opts: { path?: string; method?: string; token?: stri
   })
 }
 
-async function start(handler: BridgeHandler, maxBytes = 1000) {
-  bridge = await startBridge(handler, () => maxBytes)
+async function start(handler: BridgeHandler, maxBytes = 1000, timing?: { waitMs: number; abandonMs: number }) {
+  bridge = await startBridge(handler, () => maxBytes, timing)
   return bridge.info
 }
+
+describe('bridge: corrections slower than one request', () => {
+  // Claude Code caps one mod request at 30 s; longer limits work by asking again for the same job.
+  const timing = { waitMs: 40, abandonMs: 150 }
+  const slow = (ms: number): BridgeHandler => async (text) => {
+    await new Promise((r) => setTimeout(r, ms))
+    return { action: 'send', text: `${text}!` }
+  }
+
+  it('answers "wait" with a job id, then the result when asked again', async () => {
+    const { port, token } = await start(slow(100), 1000, timing)
+    const first = await call(port, { token, body: '{"text":"hi"}' })
+    expect(first.body).toEqual({ action: 'wait', id: expect.any(String) })
+    let r = first
+    for (let i = 0; i < 10 && r.body.action === 'wait'; i++) {
+      r = await call(port, { token, method: 'GET', path: `/v1/result?id=${first.body.id}` })
+    }
+    expect(r.body).toEqual({ action: 'send', text: 'hi!' })
+  })
+
+  it('answers directly when the correction is fast', async () => {
+    const { port, token } = await start(slow(5), 1000, timing)
+    expect((await call(port, { token, body: '{"text":"hi"}' })).body).toEqual({ action: 'send', text: 'hi!' })
+  })
+
+  it('passes on an unknown job id', async () => {
+    const { port, token } = await start(slow(5), 1000, timing)
+    expect((await call(port, { token, method: 'GET', path: '/v1/result?id=nope' })).body).toEqual({ action: 'pass' })
+  })
+
+  it('cancels a job nobody comes back for', async () => {
+    let aborted = false
+    const { port, token } = await start(async (_t, _o, signal) => {
+      await new Promise((r) => signal.addEventListener('abort', r))
+      aborted = true
+      return { action: 'pass' }
+    }, 1000, timing)
+    expect((await call(port, { token, body: '{"text":"hi"}' })).body.action).toBe('wait')
+    await new Promise((r) => setTimeout(r, 300))
+    expect(aborted).toBe(true)
+  })
+})
 
 describe('bridge', () => {
   it('returns the handler reply for an authorised request', async () => {

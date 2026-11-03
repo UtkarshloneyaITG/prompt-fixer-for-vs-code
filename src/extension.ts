@@ -8,13 +8,16 @@ import { StatusBar } from './ui/statusBar'
 import { DiffDocuments, askPreview } from './ui/previewPanel'
 import { SettingsUI } from './ui/settingsPanel'
 import { protect } from './core/codeProtector'
+import { runBenchmark } from './benchmark'
 import { connectClaudeCode, openInClaudeCode, pluginCopyExists, syncPluginCopy } from './integrations/claudeCodeAdapter'
 import { claudeConnected } from './integrations/claudeSettings'
-import { removeBridgeFile, startBridge, writeBridgeFile, type Bridge, type BridgeReply } from './bridge/server'
+import { ownsBridgeFile, removeBridgeFile, startBridge, writeBridgeFile, type Bridge, type BridgeReply } from './bridge/server'
 import { MODES, type CorrectionMode, type ProcessResult } from './types'
 
-// The mod's fetch is cut off at 30 s; leave room for the provider call before it.
-const MOD_FETCH_BUDGET_MS = 28_000
+// The mod asks the bridge for up to five 25 s rounds (~125 s) before sending the original;
+// a preview decision has to fit in what is left of that, and never takes longer than a minute.
+const MOD_BUDGET_MS = 120_000
+const PREVIEW_MAX_MS = 60_000
 const HISTORY_KEY = 'promptpilot.history'
 const HISTORY_MAX = 50
 const SKIP_MESSAGES = {
@@ -96,20 +99,21 @@ export async function activate(context: vscode.ExtensionContext) {
     return result
   }
 
-  // Free provider tiers (NVIDIA's especially) vary from 1 s to well past 8 s, so a timeout comes with the fix one click away.
-  // Claude Code waits up to ~28 s for the correction, so 15 s still leaves the original a safe margin.
+  // Free provider tiers (NVIDIA's especially) vary from 1 s to well past 8 s, so a timeout comes with the fix one click away:
+  // first a longer wait (15 s, then the one-minute maximum), then a faster model.
   function notifyTimeout(timeoutMs: number, provider: string) {
     if (Date.now() - lastFailureNotice < 30_000) return
     lastFailureNotice = Date.now()
-    const longer = timeoutMs < 15_000
-    const action = longer ? 'Wait up to 15 s' : 'Choose a Faster Model'
+    const next = timeoutMs < 15_000 ? 15_000 : timeoutMs < 60_000 ? 60_000 : undefined
+    const label = next === 60_000 ? '1 minute' : '15 seconds'
+    const action = next ? `Wait up to ${label}` : 'Choose a Faster Model'
     void vscode.window
       .showWarningMessage(`PromptPilot: ${provider} took longer than ${Math.round(timeoutMs / 1000)} s, so your original prompt was sent unchanged.`, action)
       .then(async (a) => {
         if (!a) return
-        if (longer) {
-          await update('timeoutMs', 15_000)
-          void vscode.window.showInformationMessage('PromptPilot will now wait up to 15 seconds for a correction.')
+        if (next) {
+          await update('timeoutMs', next)
+          void vscode.window.showInformationMessage(`PromptPilot will now wait up to ${label} for a correction.`)
         } else void vscode.commands.executeCommand('promptpilot.selectModel')
       })
   }
@@ -136,7 +140,7 @@ export async function activate(context: vscode.ExtensionContext) {
     info(`claude prompt corrected (origin ${origin})`)
 
     if (s.preview) {
-      const choice = await askPreview(docs, r.original, r.corrected, Math.max(3000, MOD_FETCH_BUDGET_MS - (Date.now() - started)), signal)
+      const choice = await askPreview(docs, r.original, r.corrected, Math.max(3000, Math.min(PREVIEW_MAX_MS, MOD_BUDGET_MS - (Date.now() - started))), signal)
       if (choice === 'original') return { action: 'pass' }
       if (choice === 'edit') {
         await vscode.env.clipboard.writeText(r.corrected)
@@ -163,6 +167,15 @@ export async function activate(context: vscode.ExtensionContext) {
       status.refresh()
     }),
   )
+  // Another VS Code instance (or one that crashed) can leave its own bridge file behind while this window
+  // keeps focus; reclaim it so prompts typed here keep reaching a live bridge.
+  const reclaim = setInterval(() => {
+    if (bridge && vscode.window.state.focused && !ownsBridgeFile(bridge.info)) {
+      writeBridgeFile(bridge.info)
+      info('bridge file reclaimed')
+    }
+  }, 15_000)
+  context.subscriptions.push({ dispose: () => clearInterval(reclaim) })
   if (pluginCopyExists()) {
     try {
       syncPluginCopy(context.extensionPath)
@@ -407,6 +420,54 @@ export async function activate(context: vscode.ExtensionContext) {
     void vscode.window.showInformationMessage('PromptPilot: history cleared.')
   })
   register('promptpilot.openSettings', () => settingsUI.open())
+  register('promptpilot.benchmarkModels', async () => {
+    const s = readSettings()
+    if (s.provider === 'anthropic') {
+      return void vscode.window.showInformationMessage('PromptPilot: the benchmark tests NVIDIA (or OpenAI-compatible) models. Switch the provider first.')
+    }
+    // The key never leaves SecretStorage: the benchmark runs here, with the same key corrections use.
+    const key = await secrets.get(s.provider)
+    if (!key) return void vscode.window.showWarningMessage('PromptPilot: add your API key first.', 'Open Settings').then((a) => a && settingsUI.open())
+
+    log.show(true)
+    const result = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: 'PromptPilot: benchmarking models (about 5–10 minutes)', cancellable: true },
+      (progress, token) => {
+        const ac = new AbortController()
+        token.onCancellationRequested(() => ac.abort())
+        return runBenchmark({
+          apiKey: key,
+          baseUrl: s.baseUrl,
+          mode: s.mode,
+          signal: ac.signal,
+          log: (line) => {
+            info(`bench ${line}`)
+            progress.report({ message: line.trim().slice(0, 90) })
+          },
+        })
+      },
+    )
+
+    if (result.badKey) return void vscode.window.showErrorMessage(`PromptPilot: ${PROVIDER_LABELS[s.provider]} rejected the saved API key for every model.`)
+    const folder = vscode.workspace.workspaceFolders?.[0]?.uri ?? context.globalStorageUri
+    await vscode.workspace.fs.createDirectory(folder)
+    const file = vscode.Uri.joinPath(folder, 'bench-results.json')
+    await vscode.workspace.fs.writeFile(file, Buffer.from(JSON.stringify(result, null, 2)))
+    info(`bench results written to ${file.fsPath}`)
+    if (!result.best) return void vscode.window.showWarningMessage('PromptPilot: no model completed the benchmark. See the PromptPilot output for details.')
+
+    const picks = [...new Set([result.best, result.fastestGood].filter((m): m is string => Boolean(m)))]
+    const fastNote = result.fastestGood && result.fastestGood !== result.best ? ` Fastest reliable: ${result.fastestGood}.` : ''
+    const choice = await vscode.window.showInformationMessage(
+      `PromptPilot benchmark done. Best: ${result.best}.${fastNote} Results are in bench-results.json.`,
+      ...picks.map((m) => `Use ${m}`),
+    )
+    if (choice) {
+      const model = choice.slice('Use '.length)
+      await update('model', model)
+      void vscode.window.showInformationMessage(`PromptPilot now uses ${model}.`)
+    }
+  })
 
   // A first run with no key goes straight to the place to paste one.
   const startup = readSettings()

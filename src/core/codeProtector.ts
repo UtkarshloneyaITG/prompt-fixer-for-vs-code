@@ -29,11 +29,27 @@ const SHELL_ARG = String.raw`-{1,2}[A-Za-z0-9][\w-]*(?:=[^\s,;]+|[ \t]+(?![-"'])
 const EXTENSIONS =
   'ts|tsx|mts|cts|js|jsx|mjs|cjs|json|jsonc|md|mdx|py|pyi|ipynb|rb|go|rs|java|kt|kts|scala|cs|csproj|sln|cpp|cc|cxx|c|h|hpp|swift|dart|php|html|htm|css|scss|sass|less|vue|svelte|astro|yml|yaml|toml|ini|cfg|conf|env|sh|bash|zsh|ps1|bat|cmd|sql|prisma|graphql|gql|proto|txt|log|csv|xml|svg|png|jpg|jpeg|gif|webp|ico|pdf|lock|tf|tfvars|hcl|gradle|properties|plist|wasm|zip|gz|map'
 
+// A whole line that is clearly code, pasted without backticks. Each signal is something prose rarely
+// has; English that merely starts like code ("if the user…", "return the list…") matches none of them.
+const CODE_LINE_SIGNALS = [
+  /[{;]\s*$/, // ends by opening a block or with a semicolon (a closing } alone is too common: "${API_KEY}")
+  /^\s*[}\])]/, // starts by closing a block
+  /=>|===|!==|&&|\|\||::/, // operators prose doesn't use
+  /^\s*(?:const|let|var)\s+[\w$]+\s*=/,
+  /^\s*(?:function|def|fn|func)\s+[\w$]+\s*\(/,
+  /^\s*(?:#include\b|import\s.*\sfrom\s+['"]|import\s+['"]|from\s+[\w.]+\s+import\s+[\w*(])/, // modules are quoted; "import the data from…" is English
+  /^\s*(?:SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER)\s+[\w*]/, // SQL keywords are written in capitals
+]
+
 // Order matters: each rule runs on the text the earlier rules already masked.
 const RULES: Rule[] = [
   { name: 'fenced-code', re: /(```|~~~)[\s\S]*?(?:\1|$)/g },
   { name: 'inline-code', re: /`[^`\n]+`/g },
   { name: 'shell-line', re: /^[ \t]*[$>][ \t]+\S[^\n]*/gm },
+  { name: 'code-line', re: /^[ \t]*\S[^\n]*$/gm, accept: (m) => CODE_LINE_SIGNALS.some((re) => re.test(m)) },
+  // Markers Claude Code writes into the prompt for attached images, collapsed pastes and paste bounds.
+  { name: 'claude-marker', re: /\[(?:Image|Pasted text|Pasted image|File)\s*#\d+[^\]\n]*\]/g },
+  { name: 'tag', re: /<\/?[A-Za-z][\w:-]*(?:\s+[^<>\n]*?)?\/?>/g },
   { name: 'url', re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s<>"'`]+|\bwww\.[^\s<>"'`]+/gi, trim: true },
   { name: 'email', re: /\b[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}\b/g },
   { name: 'windows-path', re: /\b[A-Za-z]:\\[^\s"'<>|`]+/g, trim: true },
@@ -47,6 +63,8 @@ const RULES: Rule[] = [
       return !ENGLISH_COMMANDS.has(cmd) || args.length > 0 || /[./@:=-]/.test(sub)
     },
   },
+  // @-mentions attach a file (@src/a.ts, @README.md, @a.ts#5-10); losing the @ detaches it. Also covers @scope/pkg@1.2.
+  { name: 'mention', re: /(?<![\w@])@[\w~./\\-]*[\w/\\](?:@[\w.^~-]*\w)?(?:#[\w-]+)?/g },
   { name: 'scoped-package', re: /@[\w.-]+\/[\w.-]+(?:@[\w.^~<>=*-]+)?/g, trim: true },
   { name: 'package-version', re: /\b[\w.-]+@[\^~]?\d[\w.-]*/g, trim: true },
   {

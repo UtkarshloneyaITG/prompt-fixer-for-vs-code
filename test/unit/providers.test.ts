@@ -52,6 +52,8 @@ describe('OpenAICompatibleProvider (NVIDIA)', () => {
     [401, {}, 'invalid-key'],
     [402, {}, 'no-credits'],
     [403, { detail: 'insufficient credits' }, 'no-credits'],
+    // NVIDIA answers a wrong key with 403, not 401 (checked against the live API).
+    [403, { status: 403, title: 'Forbidden', detail: 'Authorization failed' }, 'invalid-key'],
     [403, {}, 'permission'],
     [404, {}, 'model-not-found'],
     [429, {}, 'rate-limited'],
@@ -141,5 +143,28 @@ describe('secrets never leak', () => {
 describe('parseCorrection', () => {
   it('accepts the exact shape', () => {
     expect(parseCorrection(answer)).toEqual({ corrected: 'Fix the bug.', changed: true, confidence: 0.9 })
+  })
+
+  // Small models in enhance mode write the multi-line prompt with real line breaks inside the JSON string.
+  it('repairs raw line breaks and tabs inside the JSON string', () => {
+    const raw = '{"corrected": "Build the app:\n- login\n\t- signup", "changed": true, "confidence": 0.9}'
+    expect(parseCorrection(raw).corrected).toBe('Build the app:\n- login\n\t- signup')
+  })
+
+  it('ignores a note after the JSON, even one with braces', () => {
+    const raw = `${answer}\n\nNote: I kept {placeholders} unchanged.`
+    expect(parseCorrection(raw).corrected).toBe('Fix the bug.')
+  })
+
+  it('keeps braces and escaped quotes that are inside the string', () => {
+    const raw = '{"corrected": "Use {id} and say \\"hi\\" } done", "changed": true, "confidence": 0.8}'
+    expect(parseCorrection(raw).corrected).toBe('Use {id} and say "hi" } done')
+  })
+
+  it.each([
+    ['plain prose', 'Sure, here is the corrected prompt.'],
+    ['an unterminated object', '{"corrected": "Fix the bug.", "changed": true'],
+  ])('still rejects %s', (_n, raw) => {
+    expect(() => parseCorrection(raw)).toThrow(/valid JSON/)
   })
 })

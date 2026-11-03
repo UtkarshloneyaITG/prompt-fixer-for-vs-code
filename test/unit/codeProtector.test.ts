@@ -39,6 +39,37 @@ describe('protect', () => {
     expect(tokensOf(text)).toContain(token)
   })
 
+  // Markers Claude Code itself writes into the prompt: changing one breaks the image, file or paste it points at.
+  it.each([
+    ['an attached image', 'look at [Image #1] and fix teh layout', '[Image #1]'],
+    ['a collapsed paste', '[Pasted text #1 +12 lines] fix teh bug', '[Pasted text #1 +12 lines]'],
+    ['a file mention', 'see @README.md for teh details', '@README.md'],
+    ['a file mention with a path and lines', 'see @src/utils/date.ts#5-10 pls', '@src/utils/date.ts#5-10'],
+    ['a paste marker', 'fix this:\n<pasted_content id="a1b2">\nboom\n</pasted_content id="a1b2">', '<pasted_content id="a1b2">'],
+    ['a closing paste marker', 'fix this:\n<pasted_content id="a1b2">\nboom\n</pasted_content id="a1b2">', '</pasted_content id="a1b2">'],
+    ['an HTML tag', 'the <button type="submit"> does nothing', '<button type="submit">'],
+  ])('protects %s whole', (_name, text, token) => {
+    expect(tokensOf(text)).toContain(token)
+  })
+
+  it.each([
+    ['a line ending in a brace or semicolon', 'this is broken\nfunction add(a, b) { return a - b }\nplese fix', 'function add(a, b) { return a - b }'],
+    ['a declaration', 'why is this NaN\nconst total = price * qty\nthanks', 'const total = price * qty'],
+    ['an arrow function', 'simplify this\nitems.map(x => x * 2)\npls', 'items.map(x => x * 2)'],
+    ['a SQL statement', 'too slow:\nSELECT * FROM orders WHERE total > 10\nhelp', 'SELECT * FROM orders WHERE total > 10'],
+  ])('protects unfenced code: %s', (_name, text, line) => {
+    expect(tokensOf(text)).toContain(line)
+  })
+
+  it.each([
+    'if the user is offline, queue the request',
+    'return the list sorted by date',
+    'import the data from the old system',
+    'select the best option for the user',
+  ])('does not mistake English for code: %s', (text) => {
+    expect(tokensOf(text)).toEqual([])
+  })
+
   it('leaves everyday English that looks like a command alone', () => {
     const { tokens } = protect('make sure it works and go to the settings page, then code review it')
     expect(tokens).toEqual([])

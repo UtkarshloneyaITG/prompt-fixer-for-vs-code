@@ -118,9 +118,18 @@ Other documented facts that shape the design:
 Claude Code makes the one and only submission. The hook either passes the
 event down once (corrected or original) or drops it. PromptPilot never calls
 `$.prompt.submit`, so it can never send a second copy, and a late correction
-has nowhere to go. If the bridge is slow, the hook's `fetch` fails at 30 s and
-the original goes through. The extension aborts its own provider call at
-`promptpilot.timeoutMs` (8 s by default) long before that.
+has nowhere to go. The extension aborts its own provider call at
+`promptpilot.timeoutMs` (8 s by default, at most one minute).
+
+### Corrections longer than one request
+One `$.http.fetch` is capped at 30 s, but time spent inside it doesn't count
+against the hook's own 10 s limit. So each prompt becomes a job on the bridge:
+- a request waits up to 25 s, then answers `{"action":"wait","id":…}`;
+- the hook asks again with `GET /v1/result?id=…`, for up to five rounds (about two minutes);
+- a job nobody asks about for 35 s is cancelled, since Claude Code has already sent the original.
+
+This was checked in a real Claude Code 2.1.314 session: a correction that took
+5 s, with 2 s rounds, arrived intact.
 
 ### Why a bridge, not the API call inside the mod
 The spec requires the API key to live in VS Code SecretStorage. Only the

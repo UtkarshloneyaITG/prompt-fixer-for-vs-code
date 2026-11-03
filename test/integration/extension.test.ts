@@ -41,6 +41,12 @@ suite('PromptPilot extension', () => {
     }
   })
 
+  test('keeps its bridge file out of the real home folder', () => {
+    const home = process.env.PROMPTPILOT_HOME
+    assert.ok(home, 'PROMPTPILOT_HOME is set for test runs')
+    assert.ok(BRIDGE_FILE.startsWith(home!), `bridge file ${BRIDGE_FILE} is inside ${home}`)
+  })
+
   test('starts the bridge and publishes it for the Claude Code mod', () => {
     const info = api.bridgeInfo()
     assert.ok(info && info.port > 0)

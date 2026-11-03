@@ -4,3 +4,4 @@ out/
 *.vsix
 eval-results.json
 claude-plugin/promptpilot/.claude-plugin/types/
+bench-results.json

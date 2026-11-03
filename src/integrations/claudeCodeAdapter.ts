@@ -3,12 +3,12 @@
 import * as vscode from 'vscode'
 import { execFile } from 'node:child_process'
 import { cpSync, existsSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { PLUGIN_ID, claudeConnected } from './claudeSettings'
+import { PROMPTPILOT_HOME } from '../bridge/server'
 
 /** A stable copy outside the versioned extension folder, so updates don't break the marketplace path. */
-export const PLUGIN_HOME = join(homedir(), '.promptpilot', 'claude-plugin')
+export const PLUGIN_HOME = join(PROMPTPILOT_HOME, 'claude-plugin')
 
 export function installCommands(): string[][] {
   return [
