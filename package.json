@@ -12,7 +12,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/promptpilot/promptpilot"
+    "url": "https://github.com/UtkarshloneyaITG/prompt-fixer-for-vs-code"
   },
   "engines": {
     "vscode": "^1.90.0"
@@ -287,5 +287,9 @@
     "@vscode/vsce": "^4.1.0",
     "typescript": "~5.9.3",
     "vitest": "^5.1.0"
+  },
+  "homepage": "https://github.com/UtkarshloneyaITG/prompt-fixer-for-vs-code#readme",
+  "bugs": {
+    "url": "https://github.com/UtkarshloneyaITG/prompt-fixer-for-vs-code/issues"
   }
 }

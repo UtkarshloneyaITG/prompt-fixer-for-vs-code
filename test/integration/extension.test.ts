@@ -1,5 +1,6 @@
 import * as assert from 'node:assert'
 import { request } from 'node:http'
+import { execSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as vscode from 'vscode'
@@ -83,6 +84,12 @@ suite('PromptPilot extension', () => {
   })
 
   test('Connect installs the mod so Claude Code records it as enabled', async function () {
+    // CI machines have no Claude Code; this test needs the real `claude` CLI.
+    try {
+      execSync('claude --version', { stdio: 'ignore', timeout: 30_000 })
+    } catch {
+      return this.skip()
+    }
     const dir = process.env.CLAUDE_CONFIG_DIR
     assert.ok(dir && !dir.includes('.claude'), 'runs only against the throwaway Claude config folder')
     const settings = join(dir, 'settings.json')

@@ -20,9 +20,15 @@ PromptPilot has two parts:
 
 Why this design, and what Claude Code can and can't do: [docs/CLAUDE_INTEGRATION.md](docs/CLAUDE_INTEGRATION.md).
 
+## Download
+
+Get the latest `.vsix` from the **[Releases page](https://github.com/UtkarshloneyaITG/prompt-fixer-for-vs-code/releases/latest)**. No GitHub account needed.
+
+Every push to `main` is also built and tested by [GitHub Actions](https://github.com/UtkarshloneyaITG/prompt-fixer-for-vs-code/actions). Each run keeps its `.vsix` as a download, but you need to be signed in to GitHub to get it.
+
 ## Setup (about 2 minutes)
 
-1. Install the extension (`code --install-extension promptpilot-0.1.0.vsix`).
+1. Install the extension: `code --install-extension promptpilot-0.1.0.vsix`, or in VS Code open the Extensions view → `...` menu → **Install from VSIX...**
 2. Get a free API key at **build.nvidia.com** (keys start with `nvapi-`).
 3. Open the **PromptPilot settings page**: click the paper-plane icon in the activity bar, or the PromptPilot status bar item. Paste your key, click **Save key**, then **Test connection**.
 4. On the same page, click **Connect** next to "Claude Code not connected". This runs `claude plugin marketplace add` and `claude plugin install` for you.
@@ -130,6 +136,16 @@ npm run test:mod           # Claude Code mod tests (claude plugin test)
 NVIDIA_API_KEY=... npm run eval   # live quality check (spends credits)
 npm run package            # build promptpilot-0.1.0.vsix
 ```
+
+### Releasing
+
+Bump `version` in `package.json`, commit, then tag and push:
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+GitHub Actions builds and tests the tag, then publishes a Release with the `.vsix` attached. A tag that doesn't match `package.json` fails the build, so a release can't ship the wrong version.
 
 Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 # prompt-fixer-for-vs-code

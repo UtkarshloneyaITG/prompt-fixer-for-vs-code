@@ -1,0 +1,68 @@
+# Builds and tests PromptPilot on every push and pull request, and keeps the installable .vsix.
+# Pushing a version tag (v0.1.0, v0.2.0, ...) also publishes a GitHub Release with the .vsix,
+# which anyone can download without a GitHub account.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write # needed only by the release step, to attach the .vsix
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Unit tests
+        run: npm test
+
+      - name: VS Code extension tests
+        # VS Code needs a display; xvfb provides a virtual one.
+        run: xvfb-run -a npx vscode-test
+
+      - name: Check the tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
+            exit 1
+          fi
+
+      - name: Package .vsix
+        run: npx vsce package
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: promptpilot-vsix
+          path: '*.vsix'
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: '*.vsix'
+          generate_release_notes: true
+          body: |
+            **Install:** download the `.vsix` file below, then run
+            `code --install-extension promptpilot-*.vsix`
+            (or in VS Code: Extensions view → `...` menu → **Install from VSIX...**).
+
+            Then open the PromptPilot icon in the sidebar, paste your NVIDIA key, and click **Connect**.
