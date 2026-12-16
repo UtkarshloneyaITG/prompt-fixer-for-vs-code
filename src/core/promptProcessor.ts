@@ -1,8 +1,9 @@
 // The correction pipeline. It never throws and never loses the original:
 // every outcome carries `original`, and only `corrected` carries new text.
-import { protect, restore, splitBlocks, unprotectedText, validatePlaceholders, RESERVED_RE, type Segment } from './codeProtector'
+import { placeholder, protect, restore, splitBlocks, unprotectedText, validatePlaceholders, RESERVED_RE, type Segment } from './codeProtector'
 import { validateIntent } from './intentValidator'
-import { ProviderError, type AIProvider, type CorrectionMode, type OutputLanguage, type ProcessResult } from '../types'
+import { localKeywords, modelKeywords, type Keyword } from './keywords'
+import { ProviderError, type AIProvider, type CorrectionMode, type CorrectionResult, type OutputLanguage, type ProcessResult } from '../types'
 
 export interface ProcessOptions {
   mode: CorrectionMode
@@ -10,6 +11,11 @@ export interface ProcessOptions {
   maxBytes: number
   timeoutMs: number
   signal?: AbortSignal
+  /**
+   * Pro mode only: searches the developer's project for these keywords and returns the formatted
+   * hints section ('' when nothing is found). Runs on this machine; nothing it reads is sent anywhere.
+   */
+  findHints?: (keywords: Keyword[], signal: AbortSignal) => Promise<string>
 }
 
 /** Below this the model is asked to keep its hands off; the result is treated as unchanged. */
@@ -23,6 +29,7 @@ export async function processPrompt(text: string, provider: AIProvider, opts: Pr
   if (RESERVED_RE.test(text)) return { status: 'skipped', original, reason: 'reserved-marker' }
 
   const segments = splitBlocks(text)
+  if (opts.mode === 'pro') return writeBrief(original, segments, provider, opts)
   if (segments.some((s) => s.block)) return correctAround(original, segments, provider, opts)
   if (bytes(text) > opts.maxBytes) return { status: 'skipped', original, reason: 'too-large' }
   return correctText(text, provider, opts)
@@ -77,27 +84,9 @@ async function correctText(text: string, provider: AIProvider, opts: ProcessOpti
   const ms = () => Date.now() - started
   const fail = (reason: ProviderError['reason'], message: string): ProcessResult => ({ status: 'failed', original, reason, message, ms: ms() })
 
-  const timeout = new AbortController()
-  const timer = setTimeout(() => timeout.abort(), opts.timeoutMs)
-  const signal = opts.signal ? AbortSignal.any([opts.signal, timeout.signal]) : timeout.signal
-
-  let result
-  try {
-    // Race the abort too: a provider that ignores its signal must not hold the prompt past the timeout.
-    const aborted = new Promise<never>((_, reject) => {
-      if (signal.aborted) reject(new Error('aborted'))
-      signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
-    })
-    aborted.catch(() => {}) // an abort after the answer arrived is nobody's error
-    result = await Promise.race([provider.correctPrompt({ original: masked, mode: opts.mode, language: opts.language ?? 'keep' }, signal), aborted])
-  } catch (err) {
-    if (timeout.signal.aborted) return fail('timeout', `No correction within ${opts.timeoutMs} ms`)
-    if (opts.signal?.aborted) return fail('cancelled', 'Correction cancelled')
-    if (err instanceof ProviderError) return fail(err.reason, err.message)
-    return fail('unknown', err instanceof Error ? err.name : 'Unexpected error')
-  } finally {
-    clearTimeout(timer)
-  }
+  const outcome = await withDeadline(opts, (signal) => provider.correctPrompt({ original: masked, mode: opts.mode, language: opts.language ?? 'keep' }, signal))
+  if (!outcome.ok) return fail(outcome.reason, outcome.message)
+  const result = outcome.value
 
   if (!result.changed || result.corrected === masked) return { status: 'unchanged', original, ms: ms() }
   // A "change" to nothing would send Claude an empty prompt.
@@ -114,4 +103,83 @@ async function correctText(text: string, provider: AIProvider, opts: ProcessOpti
   if (intent) return fail('intent-changed', `Correction rejected: ${intent}`)
 
   return { status: 'corrected', original, corrected, ms: ms() }
+}
+
+type Outcome<T> = { ok: true; value: T } | { ok: false; reason: ProviderError['reason']; message: string }
+
+/** Runs work under the configured timeout and the caller's cancel signal, and classifies any failure. */
+async function withDeadline<T>(opts: ProcessOptions, work: (signal: AbortSignal) => Promise<T>): Promise<Outcome<T>> {
+  const timeout = new AbortController()
+  const timer = setTimeout(() => timeout.abort(), opts.timeoutMs)
+  const signal = opts.signal ? AbortSignal.any([opts.signal, timeout.signal]) : timeout.signal
+  try {
+    // Race the abort too: a provider that ignores its signal must not hold the prompt past the timeout.
+    const aborted = new Promise<never>((_, reject) => {
+      if (signal.aborted) reject(new Error('aborted'))
+      signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+    })
+    aborted.catch(() => {}) // an abort after the answer arrived is nobody's error
+    return { ok: true, value: await Promise.race([work(signal), aborted]) }
+  } catch (err) {
+    if (timeout.signal.aborted) return { ok: false, reason: 'timeout', message: `No correction within ${opts.timeoutMs} ms` }
+    if (opts.signal?.aborted) return { ok: false, reason: 'cancelled', message: 'Correction cancelled' }
+    if (err instanceof ProviderError) return { ok: false, reason: err.reason, message: err.message }
+    return { ok: false, reason: 'unknown', message: err instanceof Error ? err.name : 'Unexpected error' }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * Pro mode: the prose goes to the model as one piece, each block (pasted code, an attached selection)
+ * replaced by a placeholder, so the block itself is never sent. The developer's own tokens and what the
+ * blocks contain (stack-trace paths) are searched locally while the model writes; the model's keywords
+ * refine the search afterwards. The hints are added after validation, so the checks judge only the brief.
+ */
+async function writeBrief(original: string, segments: Segment[], provider: AIProvider, opts: ProcessOptions): Promise<ProcessResult> {
+  const blocks = segments.filter((s) => s.block).map((s) => s.text)
+  const marker = (k: number) => `⟦BK${k}⟧`
+  let k = 0
+  const { masked: withMarkers, tokens } = protect(segments.map((s) => (s.block ? marker(k++) : s.text)).join(''))
+  const userTokens = tokens.slice()
+  let masked = withMarkers
+  for (let i = 0; i < blocks.length; i++) {
+    // A rule that swallowed a marker would let a block leak or vanish: send the prompt unchanged instead.
+    if (!masked.includes(marker(i))) return { status: 'skipped', original, reason: 'nothing-to-correct' }
+    masked = masked.replace(marker(i), placeholder(tokens.length))
+    tokens.push(blocks[i])
+  }
+  if (!/\p{L}{2,}/u.test(unprotectedText(masked))) return { status: 'skipped', original, reason: 'nothing-to-correct' }
+  if (bytes(masked) > opts.maxBytes) return { status: 'skipped', original, reason: 'too-large' }
+
+  const started = Date.now()
+  const ms = () => Date.now() - started
+  const fail = (reason: ProviderError['reason'], message: string): ProcessResult => ({ status: 'failed', original, reason, message, ms: ms() })
+  const local = localKeywords(userTokens, blocks)
+  const search = (keywords: Keyword[], signal: AbortSignal) =>
+    opts.findHints && keywords.length ? opts.findHints(keywords, signal).catch(() => '') : Promise.resolve('')
+
+  const outcome = await withDeadline(opts, async (signal): Promise<[CorrectionResult, string]> => {
+    const early = search(local, signal)
+    const result = await provider.correctPrompt({ original: masked, mode: 'pro', language: opts.language ?? 'keep' }, signal)
+    const suggested = modelKeywords(result.keywords ?? [])
+    return [result, suggested.length ? await search([...local, ...suggested], signal) : await early]
+  })
+  if (!outcome.ok) return fail(outcome.reason, outcome.message)
+  const [result, hints] = outcome.value
+  const withHints = (text: string) => (hints ? `${text}\n\n${hints}` : text)
+
+  if (!result.changed || result.corrected === masked) {
+    return hints ? { status: 'corrected', original, corrected: withHints(original), ms: ms() } : { status: 'unchanged', original, ms: ms() }
+  }
+  if (!result.corrected.trim()) return fail('invalid-response', 'The model returned an empty correction')
+  if (result.confidence < MIN_CONFIDENCE) return fail('low-confidence', `Model confidence ${result.confidence}`)
+
+  const problem = validatePlaceholders(masked, result.corrected, tokens.length)
+  if (problem) return fail('placeholder-mismatch', `Protected content came back ${problem}`)
+  const brief = restore(result.corrected, tokens)
+  const intent = validateIntent(original, brief, 'pro', opts.language === 'english')
+  if (intent) return fail('intent-changed', `Correction rejected: ${intent}`)
+  if (brief === original && !hints) return { status: 'unchanged', original, ms: ms() }
+  return { status: 'corrected', original, corrected: withHints(brief), ms: ms() }
 }

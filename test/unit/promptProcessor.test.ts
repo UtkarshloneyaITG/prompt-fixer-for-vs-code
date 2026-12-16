@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { processPrompt } from '../../src/core/promptProcessor'
 import { validateIntent } from '../../src/core/intentValidator'
 import { ProviderError, type AIProvider, type CorrectionResult, type PromptInput } from '../../src/types'
+import type { Keyword } from '../../src/core/keywords'
 
 const opts = { mode: 'quick' as const, maxBytes: 20480, timeoutMs: 2000 }
 
@@ -265,5 +266,80 @@ describe('validateIntent in pro mode', () => {
   it('allows a pro brief up to 6x plus 300 characters', () => {
     expect(validateIntent('login is broken', 'x'.repeat(15 * 6 + 300), 'pro')).toBeNull()
     expect(validateIntent('login is broken', 'x'.repeat(15 * 6 + 301), 'pro')).toBe('length')
+  })
+})
+
+describe('processPrompt in pro mode', () => {
+  const pro = { ...opts, mode: 'pro' as const }
+  const fixPro = (text: string, keywords = ['login']) => provider(() => ({ corrected: text, changed: true, confidence: 0.9, keywords }))
+
+  it('sends a prompt with blocks as one call and never sends the block', async () => {
+    const p = fix((s) => s)
+    await processPrompt('login fails\n```\nat handleLogin (src/auth/login.ts:42)\n```\nplease fix', p, pro)
+    expect(p.calls.length).toBe(1)
+    expect(p.calls[0].mode).toBe('pro')
+    expect(p.calls[0].original).not.toContain('handleLogin')
+  })
+
+  it('puts the block back exactly where it was', async () => {
+    const block = '```\nat handleLogin (src/auth/login.ts:42)\n```'
+    const p = provider((i) => ({ corrected: '**Problem** ' + i.original.replace('login fails', 'Login fails.'), changed: true, confidence: 0.9, keywords: [] }))
+    const r = await processPrompt('login fails\n' + block + '\nplease fix', p, pro)
+    expect(r.status === 'corrected' && r.corrected).toContain(block)
+  })
+
+  it('searches with the user\'s own keywords before the model answers, then with model keywords', async () => {
+    const seen: string[][] = []
+    const findHints = async (k: Keyword[]) => (seen.push(k.map((x) => x.term)), '')
+    const p = provider(() => ({ corrected: '**Problem** Login fails.', changed: true, confidence: 0.9, keywords: ['signin'] }))
+    await processPrompt('login fails at src/auth/login.ts', p, { ...pro, findHints })
+    expect(seen[0]).toContain('src/auth/login.ts')
+    expect(seen.flat()).toContain('signin')
+  })
+
+  it('uses keywords from a pasted stack trace', async () => {
+    const seen: string[] = []
+    const findHints = async (k: Keyword[]) => (seen.push(...k.map((x) => x.term)), '')
+    await processPrompt('login fails\n```\nat handleLogin (src/auth/login.ts:42)\n```', fixPro('**Problem** Login fails.', []), { ...pro, findHints })
+    expect(seen).toContain('src/auth/login.ts')
+  })
+
+  it('appends hints after validation', async () => {
+    const hints = 'Likely relevant files (keyword match, verify before relying on them):\n- a.ts:1'
+    const r = await processPrompt('login is broken', fixPro('**Problem** Login is broken.'), { ...pro, findHints: async () => hints })
+    expect(r.status === 'corrected' && r.corrected.endsWith(hints)).toBe(true)
+  })
+
+  it('returns the original plus hints when the model changes nothing', async () => {
+    const p = provider(() => ({ corrected: '', changed: false, confidence: 1, keywords: ['login'] }))
+    const r = await processPrompt('Login is broken.', p, { ...pro, findHints: async () => 'H' })
+    expect(r).toMatchObject({ status: 'corrected', corrected: 'Login is broken.\n\nH' })
+  })
+
+  it('runs no search and adds no hints for a prompt that is not about the code', async () => {
+    let called = false
+    const p = provider(() => ({ corrected: 'Explain JavaScript closures.', changed: true, confidence: 0.9, keywords: [] }))
+    const r = await processPrompt('explain javascript closures', p, { ...pro, findHints: async () => ((called = true), 'H') })
+    expect(called).toBe(false)
+    expect(r.status === 'corrected' && r.corrected).toBe('Explain JavaScript closures.')
+  })
+
+  it('sends the original with no hints when the model fails', async () => {
+    const p = provider(() => {
+      throw new ProviderError('rate-limited', 'x')
+    })
+    const r = await processPrompt('login is broken', p, { ...pro, findHints: async () => 'H' })
+    expect(r.status).toBe('failed')
+  })
+
+  it('counts the search inside the total timeout', async () => {
+    const slow = async () => new Promise<string>((res) => setTimeout(() => res('H'), 5000))
+    const r = await processPrompt('login is broken', fixPro('**Problem** x'), { ...pro, timeoutMs: 300, findHints: slow })
+    expect(r).toMatchObject({ status: 'failed', reason: 'timeout' })
+  })
+
+  it('still writes the brief when a search throws', async () => {
+    const r = await processPrompt('login is broken', fixPro('**Problem** Login is broken.'), { ...pro, findHints: async () => { throw new Error('rg died') } })
+    expect(r).toMatchObject({ status: 'corrected', corrected: '**Problem** Login is broken.' })
   })
 })
