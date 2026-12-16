@@ -47,6 +47,9 @@ const VERSION_SEGMENT = /^v\d+$/i
 const DEFINITION_RE = /\b(?:function|def|class|interface|router\.\w+|app\.(?:get|post|put|patch|delete)|export)\b/
 // A long run with a digit in it looks like a key or token; long plain words (paths, snake_case) don't.
 const RANDOM_RUN_RE = /[A-Za-z0-9+=_-]{24,}/g
+// A value assigned to a secret-looking name, or credentials inside a URL.
+const SECRET_ASSIGN_RE = /\w*(?:pass(?:word|wd)?|secret|token|api[_-]?key|private[_-]?key|credential)\w*['"]?\s*[:=]/i
+const URL_CREDENTIALS_RE = /:\/\/[^\s/:@]+:[^\s@]+@/
 
 // Score parts, in the spec's order of importance.
 const USER_KEYWORD = 100
@@ -65,11 +68,12 @@ export function rankHints(matches: Match[], signals: Signals): RankedHints {
   const open = new Set([...signals.open].map(caseKey))
   const changed = new Set([...signals.changed].map(caseKey))
 
-  const files = new Map<string, { best: Match; bestScore: number; perKeyword: Map<string, number>; userHit: boolean }>()
+  const files = new Map<string, { best: Match; bestScore: number; perKeyword: Map<string, number>; userHit: boolean; realHit: boolean }>()
   for (const match of matches) {
     const key = caseKey(match.path)
     const score = (match.keyword.fromUser ? USER_KEYWORD : 0) + (match.inPath ? IN_PATH : 0) + (DEFINITION_RE.test(match.text) ? DEFINITION : 0) + 1
-    const f = files.get(key) ?? { best: match, bestScore: -1, perKeyword: new Map(), userHit: false }
+    const f = files.get(key) ?? { best: match, bestScore: -1, perKeyword: new Map(), userHit: false, realHit: false }
+    f.realHit ||= match.keyword.kind !== 'version'
     f.perKeyword.set(match.keyword.term, Math.max(f.perKeyword.get(match.keyword.term) ?? 0, score))
     if (score > f.bestScore && !match.inPath) {
       f.best = match
@@ -79,7 +83,8 @@ export function rankHints(matches: Match[], signals: Signals): RankedHints {
     files.set(key, f)
   }
 
-  const scored = [...files].map(([key, f]) => ({
+  // A version ("v2") only boosts; a file it alone matched is just another file under v2/.
+  const scored = [...files].filter(([, f]) => f.realHit).map(([key, f]) => ({
     key,
     match: f.best,
     userHit: f.userHit,
@@ -139,6 +144,7 @@ function groupKey(key: string): string {
 
 function label(text: string): string | undefined {
   const t = text.trim().replace(/\s+/g, ' ')
-  if (!t || redact(t) !== t || (t.match(RANDOM_RUN_RE) ?? []).some((run) => /\d/.test(run))) return undefined
+  if (!t || redact(t) !== t || SECRET_ASSIGN_RE.test(t) || URL_CREDENTIALS_RE.test(t)) return undefined
+  if ((t.match(RANDOM_RUN_RE) ?? []).some((run) => /\d/.test(run))) return undefined
   return t.length > LABEL_MAX ? t.slice(0, LABEL_MAX - 1) + '…' : t
 }

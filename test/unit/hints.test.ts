@@ -53,6 +53,24 @@ describe('rankHints / formatHints', () => {
     expect(r.groups[0].items[0].label).toBeDefined()
   })
 
+  it.each([
+    'const DB_PASSWORD = "Sup3rS3cret!"',
+    "password: 'hunter2hunter2'",
+    'AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+    'url = postgres://admin:s3cretPw@db.internal:5432/app',
+    "const githubToken = 'abcdefABCDEFabcdefABCDEFxyz'",
+  ])('drops the label of a line that holds a secret: %s', (text) => {
+    expect(rankHints([m('src/config.ts', 1, text, kw('login'))], empty).groups[0].items[0].label).toBeUndefined()
+  })
+
+  it('a version alone never makes a file a hint', () => {
+    const v2 = { term: 'v2', kind: 'version' as const, fromUser: true }
+    const r = rankHints([...fixture, m('server/v2/mailer.js', 1, '', v2, true), m('server/routes/v2/auth.js', 1, '', v2, true)], empty)
+    const paths = r.groups.flatMap((g) => g.items.map((i) => i.path))
+    expect(paths).not.toContain('server/v2/mailer.js')
+    expect(paths[0]).toBe('server/routes/v2/auth.js')
+  })
+
   it('trims a long label to 60 characters', () => {
     const r = rankHints([m('src/a.ts', 1, `export function login() { ${'x'.repeat(100)} }`)], empty)
     expect(r.groups[0].items[0].label!.length).toBeLessThanOrEqual(60)

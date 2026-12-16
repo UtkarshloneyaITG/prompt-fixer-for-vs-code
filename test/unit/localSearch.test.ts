@@ -17,8 +17,10 @@ const rg = appRoot ? findRipgrep(appRoot) : undefined
 
 describe('local search', () => {
   it('parses ripgrep --json match lines into workspace-relative matches', () => {
-    const out = JSON.stringify({ type: 'match', data: { path: { text: 'd:/app/src/auth/login.ts' }, line_number: 42, lines: { text: 'export function handleLogin() {\n' }, submatches: [{ match: { text: 'handleLogin' } }] } })
-    const [m] = parseRgJson(out + '\n{"type":"end"}\n{"type":"mat', 'd:/app', [kw('handleLogin', 'identifier', true)])
+    // A native absolute root, so the test means the same on Windows and on Linux CI.
+    const root = join(tmpdir(), 'app')
+    const out = JSON.stringify({ type: 'match', data: { path: { text: join(root, 'src', 'auth', 'login.ts') }, line_number: 42, lines: { text: 'export function handleLogin() {\n' }, submatches: [{ match: { text: 'handleLogin' } }] } })
+    const [m] = parseRgJson(out + '\n{"type":"end"}\n{"type":"mat', root, [kw('handleLogin', 'identifier', true)])
     expect(m).toMatchObject({ path: 'src/auth/login.ts', line: 42, text: 'export function handleLogin() {', inPath: false })
     expect(m.keyword.term).toBe('handleLogin')
   })
@@ -44,10 +46,10 @@ describe('local search', () => {
   it('matches file names: a path the user wrote, a word in the name, a version folder', () => {
     const files = ['src/auth/login.ts', 'src/user.ts', 'server/routes/v2/auth.js', 'server/routes/v1/auth.js']
     const r = nameMatches(files, [kw('src/auth/login.ts', 'path', true), kw('login'), kw('v2', 'version', true)])
-    expect(r.map((m) => [m.path, m.keyword.term])).toEqual([
-      ['src/auth/login.ts', 'src/auth/login.ts'],
-      ['src/auth/login.ts', 'login'],
+    expect(r.map((m) => [m.path, m.keyword.term]).sort()).toEqual([
       ['server/routes/v2/auth.js', 'v2'],
+      ['src/auth/login.ts', 'login'],
+      ['src/auth/login.ts', 'src/auth/login.ts'],
     ])
     expect(r.every((m) => m.inPath && m.line === 1)).toBe(true)
   })
@@ -73,6 +75,20 @@ describe('local search', () => {
     writeFileSync(join(dir, 'a.ts'), '')
     writeFileSync(join(dir, 'server.pem'), '')
     expect(await listFiles(rg!, dir, 1000)).toEqual(['a.ts'])
+  })
+
+  it('always matches the file the user named, however many other names match', () => {
+    const files = [...Array.from({ length: 150 }, (_, i) => `src/m${i}/index.ts`), 'src/zeta/login.ts']
+    const r = nameMatches(files, [kw('index'), kw('src/zeta/login.ts', 'path', true)])
+    expect(r.map((x) => x.path)).toContain('src/zeta/login.ts')
+  })
+
+  it.skipIf(!rg)('always finds the identifier the user named, however many other lines match', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pp-'))
+    for (let i = 0; i < 120; i++) writeFileSync(join(dir, `a${i}.ts`), 'auth\nauth\nauth\n')
+    writeFileSync(join(dir, 'zz.ts'), 'export function handleLogin() {}\n')
+    const r = await runRipgrep(rg!, dir, [kw('auth'), kw('handleLogin', 'identifier', true)], 1000)
+    expect(r.map((x) => x.path)).toContain('zz.ts')
   })
 
   it.skipIf(!rg)('finds content with the real ripgrep and skips secret files', async () => {

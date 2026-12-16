@@ -18,8 +18,20 @@ const PATH_IN_TEXT_RE = new RegExp(String.raw`(?:[\w.@-]+[\\/])*[\w.@-]+\.(?:${E
 // "at handleLogin (" in JS traces, "in login_user" at the end of a Python frame line.
 const FRAME_RE = /\bat\s+(?:async\s+)?(?:new\s+)?([\w$.<>]+)\s*\(|,\s*in\s+([\w$]+)\s*$/gm
 
+// Objects whose members developers name in prompts ("process.env", "res.json"): language and framework
+// APIs, not this project's files, unless the part after the dot is a source-file extension ("app.js").
+const COMMON_RECEIVERS = new Set(['console', 'process', 'window', 'document', 'globalThis', 'this', 'self', 'res', 'req', 'request', 'response', 'ctx', 'app', 'router', 'JSON', 'Math', 'Object', 'Array', 'Promise', 'Date', 'Number', 'String', 'os', 'fs', 'path', 'util', 'module', 'exports', 'require', 'navigator', 'location', 'localStorage', 'sessionStorage'])
+const SOURCE_EXT_RE = /^(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|py|rb|go|rs|java|kt|cs|cpp|cc|c|h|hpp|php|swift|dart|vue|svelte|astro|scala)$/i
+const MEMBER_RE = /^[A-Za-z_$][\w$]*\.[A-Za-z_$][\w$]*$/
+
 function classify(token: string): Keyword | undefined {
+  const call = /\(\)$/.test(token.trim())
   let t = token.trim().replace(/\(\)$/, '')
+  if (MEMBER_RE.test(t)) {
+    const [head, tail] = t.split('.')
+    if (COMMON_RECEIVERS.has(head) && !SOURCE_EXT_RE.test(tail)) return undefined
+    if (call) return { term: t, kind: 'identifier', fromUser: true }
+  }
   if (/\s|@|^#|^node:/.test(t)) return undefined // commands, emails, issue refs, Node internals
   const url = /^[a-z][\w+.-]*:\/\/[^/\s]+(\/[^\s?#]*)?/i.exec(t)
   if (url) return url[1] && url[1] !== '/' ? { term: url[1], kind: 'path', fromUser: true } : undefined

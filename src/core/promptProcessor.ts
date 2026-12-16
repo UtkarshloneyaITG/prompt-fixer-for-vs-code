@@ -162,8 +162,11 @@ async function writeBrief(original: string, segments: Segment[], provider: AIPro
   const outcome = await withDeadline(opts, async (signal): Promise<[CorrectionResult, string]> => {
     const early = search(local, signal)
     const result = await provider.correctPrompt({ original: masked, mode: 'pro', language: opts.language ?? 'keep' }, signal)
-    const suggested = modelKeywords(result.keywords ?? [])
-    return [result, suggested.length ? await search([...local, ...suggested], signal) : await early]
+    // An empty list is the model saying "not about this project": no hints, even if the prompt names an API.
+    // Absent keywords (a provider that ignored the schema) fall back to the developer's own terms.
+    if (result.keywords === undefined) return [result, await early]
+    const suggested = modelKeywords(result.keywords)
+    return [result, suggested.length ? await search([...local, ...suggested], signal) : '']
   })
   if (!outcome.ok) return fail(outcome.reason, outcome.message)
   const [result, hints] = outcome.value

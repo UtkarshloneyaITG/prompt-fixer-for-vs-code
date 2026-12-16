@@ -30,6 +30,13 @@ describe('localKeywords', () => {
     expect(k).toContainEqual({ term: 'login_user', kind: 'identifier', fromUser: true })
   })
 
+  it('treats method calls and well-known APIs as code, not file paths', () => {
+    expect(localKeywords(['process.env', 'console.log()', 'res.json', 'authService.login()', 'config.json'], [])).toEqual([
+      { term: 'authService.login', kind: 'identifier', fromUser: true },
+      { term: 'config.json', kind: 'path', fromUser: true },
+    ])
+  })
+
   it('deduplicates terms', () => {
     expect(localKeywords(['handleLogin', 'handleLogin'], ['at handleLogin (a.ts:1)']).filter((k) => k.term === 'handleLogin').length).toBe(1)
   })

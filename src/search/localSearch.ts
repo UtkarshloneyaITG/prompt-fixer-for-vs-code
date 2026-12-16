@@ -53,7 +53,12 @@ function runFor(program: string, args: string[], cwd: string, budgetMs: number):
 export async function runRipgrep(rg: string, root: string, keywords: Keyword[], budgetMs: number, prefixArgs: string[] = []): Promise<Match[]> {
   // Versions ("v2") are matched against paths only; in file text they hit everything.
   const terms = keywords.filter((k) => k.kind !== 'version')
-  if (!terms.length) return []
+  // The developer's own terms get their own run, so the match cap is never filled by broad model terms first.
+  const runs = [terms.filter((k) => k.fromUser), terms.filter((k) => !k.fromUser)].filter((t) => t.length)
+  return (await Promise.all(runs.map((t) => searchText(rg, root, t, budgetMs, prefixArgs)))).flat()
+}
+
+async function searchText(rg: string, root: string, terms: Keyword[], budgetMs: number, prefixArgs: string[]): Promise<Match[]> {
   const args = [
     ...prefixArgs, '--json', '--max-count', '3', '--max-columns', '200', '--fixed-strings', '--ignore-case',
     ...terms.flatMap((k) => ['-e', k.term]), ...globArgs(), '--', '.',
@@ -92,7 +97,13 @@ export function parseRgJson(stdout: string, root: string, keywords: Keyword[]): 
 
 /** Files whose path matches a keyword: a path the user wrote, a word in the file name, a version folder. */
 export function nameMatches(files: string[], keywords: Keyword[]): Match[] {
+  // What the developer named is never crowded out by a broad model term ("index", "user").
+  return [...namesFor(files, keywords.filter((k) => k.fromUser), Infinity), ...namesFor(files, keywords.filter((k) => !k.fromUser), MAX_NAME_MATCHES)]
+}
+
+function namesFor(files: string[], keywords: Keyword[], cap: number): Match[] {
   const matches: Match[] = []
+  if (!keywords.length) return matches
   for (const file of files) {
     const lower = file.toLowerCase()
     const segments = lower.split('/')
@@ -105,7 +116,7 @@ export function nameMatches(files: string[], keywords: Keyword[]): Match[] {
         : k.kind === 'env' ? false
         : name.includes(term)
       if (hit) matches.push({ path: file, line: 1, text: '', keyword: k, inPath: true })
-      if (matches.length >= MAX_NAME_MATCHES) return matches
+      if (matches.length >= cap) return matches
     }
   }
   return matches

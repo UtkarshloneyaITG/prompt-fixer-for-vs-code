@@ -331,6 +331,12 @@ describe('processPrompt in pro mode', () => {
     expect(r.status === 'corrected' && r.corrected).toBe('Explain JavaScript closures.')
   })
 
+  it('adds no hints when the model says the prompt is not about the code, even if it names an API', async () => {
+    const p = provider((i) => ({ corrected: i.original.replace('what', 'What').replace('react', 'React?'), changed: true, confidence: 0.9, keywords: [] }))
+    const r = await processPrompt('what is the difference between useMemo and useCallback in react', p, { ...pro, findHints: async () => 'H' })
+    expect(r.status === 'corrected' && r.corrected).toBe('What is the difference between useMemo and useCallback in React?')
+  })
+
   it('sends the original with no hints when the model fails', async () => {
     const p = provider(() => {
       throw new ProviderError('rate-limited', 'x')
