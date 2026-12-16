@@ -2,7 +2,7 @@
   "name": "promptpilot",
   "displayName": "PromptPilot — Prompt Auto-Corrector for Claude Code",
   "description": "Fixes spelling, grammar and clarity in your Claude Code prompts when you press Send, without touching code, paths or identifiers.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "promptpilot",
   "icon": "media/logo.png",
   "galleryBanner": {
