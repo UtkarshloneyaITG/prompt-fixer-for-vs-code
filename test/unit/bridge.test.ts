@@ -83,6 +83,15 @@ describe('bridge', () => {
     expect(r).toEqual({ status: 200, body: { action: 'send', text: 'HI' } })
   })
 
+  it('passes the Claude session folder to the handler when the mod sends one', async () => {
+    const seen: (string | undefined)[] = []
+    const { port, token } = await start(async (_t, _o, _s, cwd) => (seen.push(cwd), { action: 'pass' }))
+    await call(port, { token, body: JSON.stringify({ text: 'hi', origin: 'composer', cwd: 'd:/app' }) })
+    await call(port, { token, body: JSON.stringify({ text: 'hi', origin: 'composer' }) })
+    await call(port, { token, body: JSON.stringify({ text: 'hi', origin: 'composer', cwd: 42 }) })
+    expect(seen).toEqual(['d:/app', undefined, undefined])
+  })
+
   it('rejects a missing or wrong token', async () => {
     const { port } = await start(async () => ({ action: 'pass' }))
     expect((await call(port, { body: '{"text":"x"}' })).status).toBe(401)

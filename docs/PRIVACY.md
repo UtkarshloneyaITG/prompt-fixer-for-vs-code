@@ -13,7 +13,7 @@ never sees those values.
 
 ## What never leaves your machine
 
-- Your project files, workspace or conversation history. PromptPilot never scans the workspace.
+- Your project files, workspace or conversation history. Only in pro mode does PromptPilot search the open workspace, on your machine, to list likely files; only the prompt text is sent to the provider, as in every mode. Files such as `.env`, keys and credentials are never searched.
 - Prompts larger than `promptpilot.maxPromptBytes` (20 KB by default). They are sent to Claude unchanged.
 - Prompts that are only code, slash commands, `!` shell commands, and machine-made prompts (task notifications, scheduled runs, messages from other sessions).
 - Anything at all when `promptpilot.enabled` or `promptpilot.autoCorrect` is off.

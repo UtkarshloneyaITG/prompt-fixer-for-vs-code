@@ -42,7 +42,9 @@ async function askBridge($: EngineInterface, text: string, origin: string): Prom
     const health = await $.http.fetch(`${base}/health`, { headers })
     if (!health.ok || JSON.parse(health.text).id !== id) return null
 
-    let res = await $.http.fetch(`${base}/correct`, { method: 'POST', headers, body: JSON.stringify({ text, origin }) })
+    // The session's project root tells pro mode which folder to search; without it the extension decides.
+    const cwd = await $.session.root().catch(() => undefined)
+    let res = await $.http.fetch(`${base}/correct`, { method: 'POST', headers, body: JSON.stringify({ text, origin, cwd }) })
     let reply = res.ok ? (JSON.parse(res.text) as Reply) : null
     for (let round = 1; reply?.action === 'wait' && typeof reply.id === 'string' && round < MAX_ROUNDS; round++) {
       res = await $.http.fetch(`${base}/result?id=${encodeURIComponent(reply.id)}`, { headers })

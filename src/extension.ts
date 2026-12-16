@@ -1,5 +1,7 @@
 import * as vscode from 'vscode'
 import { processPrompt } from './core/promptProcessor'
+import { pickSearchRoot } from './core/hints'
+import { makeFindHints } from './search/workspaceSearch'
 import { DEFAULT_MODELS, PROVIDER_LABELS, makeProvider, readSettings, update, type ProviderId, type Settings } from './config'
 import { describeFailure } from './providers/provider'
 import { SecretManager } from './security/secretManager'
@@ -64,7 +66,7 @@ export async function activate(context: vscode.ExtensionContext) {
    * Runs the pipeline with the current settings. Never throws; logs metadata only.
    * `trial`: a test from the settings page, which shows its own messages and is never recorded.
    */
-  async function correct(text: string, signal?: AbortSignal, trial = false): Promise<ProcessResult> {
+  async function correct(text: string, signal?: AbortSignal, trial = false, sessionCwd?: string): Promise<ProcessResult> {
     const s = readSettings()
     const notify = trial ? () => undefined : notifyFailure
     const key = await secrets.get(s.provider)
@@ -79,7 +81,10 @@ export async function activate(context: vscode.ExtensionContext) {
     }
 
     status.begin()
-    const result = await processPrompt(text, provider, { mode: s.mode, language: s.outputLanguage, maxBytes: s.maxPromptBytes, timeoutMs: s.timeoutMs, signal })
+    // Pro mode searches the project only when it is sure which one Claude is working in.
+    const root = s.mode === 'pro' ? pickSearchRoot(sessionCwd, (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath)) : undefined
+    const findHints = root ? makeFindHints(root) : undefined
+    const result = await processPrompt(text, provider, { mode: s.mode, language: s.outputLanguage, maxBytes: s.maxPromptBytes, timeoutMs: s.timeoutMs, signal, findHints })
     status.end(result.status === 'corrected' ? 'corrected' : result.status === 'failed' ? 'failed' : 'rest')
 
     const detail = result.status === 'failed' ? `${result.reason} (${result.message})` : result.status === 'skipped' ? result.reason : ''
@@ -131,11 +136,11 @@ export async function activate(context: vscode.ExtensionContext) {
 
   // --- Claude Code bridge -------------------------------------------------
 
-  async function onSubmittedPrompt(text: string, origin: string, signal: AbortSignal): Promise<BridgeReply> {
+  async function onSubmittedPrompt(text: string, origin: string, signal: AbortSignal, cwd?: string): Promise<BridgeReply> {
     const s = readSettings()
     if (!s.enabled || !s.autoCorrect) return { action: 'pass' }
     const started = Date.now()
-    const r = await correct(text, signal)
+    const r = await correct(text, signal, false, cwd)
     if (r.status !== 'corrected') return { action: 'pass' }
     info(`claude prompt corrected (origin ${origin})`)
 
@@ -324,6 +329,7 @@ export async function activate(context: vscode.ExtensionContext) {
         { label: 'Quick Fix', description: 'spelling, grammar, punctuation', mode: 'quick' as const },
         { label: 'Improve', description: 'also clarity and readability', mode: 'improve' as const },
         { label: 'Enhance', description: 'also organizes long instructions', mode: 'enhance' as const },
+        { label: 'Pro', description: 'brief + likely files', mode: 'pro' as const },
       ].map((i) => ({ ...i, picked: i.mode === current })),
       { title: `PromptPilot: correction mode (current: ${current})` },
     )
@@ -438,7 +444,8 @@ export async function activate(context: vscode.ExtensionContext) {
         return runBenchmark({
           apiKey: key,
           baseUrl: s.baseUrl,
-          mode: s.mode,
+          // The benchmark grades corrections; pro's brief and keywords aren't what it scores.
+          mode: s.mode === 'pro' ? 'enhance' : s.mode,
           signal: ac.signal,
           log: (line) => {
             info(`bench ${line}`)

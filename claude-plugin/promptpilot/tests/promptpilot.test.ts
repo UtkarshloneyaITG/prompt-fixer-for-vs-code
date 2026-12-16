@@ -39,6 +39,14 @@ test('a typed prompt is replaced by the corrected text', async ($, on) => {
   expect(toasts).toEqual(['PromptPilot corrected your prompt'])
 })
 
+test('the session project folder is sent with the prompt so the right project is searched', async ($, on) => {
+  const bodies: { cwd?: string }[] = []
+  on('session.root', () => ({ value: 'd:/work/app' }))
+  engine(on, (b) => (bodies.push(b), { action: 'pass' }))
+  await $.prompt.submit({ text: 'login is broken', origin: { kind: 'composer' }, wait: false })
+  expect(bodies[0]?.cwd).toBe('d:/work/app')
+})
+
 test('prompts from the VS Code panel (sdk origin) are corrected too', async ($, on) => {
   const { sent } = engine(on, () => ({ action: 'send', text: 'Fixed.' }))
   await $.prompt.submit({ text: 'fixd', origin: { kind: 'sdk' }, wait: false })

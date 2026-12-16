@@ -9,11 +9,15 @@ src/
 │   ├── codeProtector.ts         mask technical tokens → placeholders; restore; validate placeholders
 │   ├── intentValidator.ts       reject corrections that change meaning (numbers, negations, structure…)
 │   ├── systemPrompt.ts          the correction system prompt + JSON schema
+│   ├── keywords.ts              pro: search terms from the user's tokens and pasted blocks
+│   ├── hints.ts                 pro: rank/group/format likely files; pick the folder to search
 │   └── promptProcessor.ts       the pipeline; never throws, never loses the original
 ├── providers/
 │   ├── provider.ts              strict response parsing, failure messages, HTTP status mapping
 │   ├── openaiCompatibleProvider.ts   NVIDIA (default) and any /chat/completions endpoint
 │   └── anthropicProvider.ts     official @anthropic-ai/sdk, structured JSON output
+├── search/                     pro only, on this machine: ripgrep + file names + git (localSearch.ts),
+│                                editor tabs and the VS Code glue (workspaceSearch.ts)
 ├── bridge/server.ts             loopback HTTP endpoint the Claude Code mod calls
 ├── integrations/claudeCodeAdapter.ts   installs the mod; pre-fill URI fallback
 ├── security/                    SecretStorage wrapper, log redaction

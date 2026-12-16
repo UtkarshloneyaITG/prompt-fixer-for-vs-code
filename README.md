@@ -43,7 +43,7 @@ Everything is on one page, in your VS Code theme's colors. It opens as a full ed
 - **AI provider and key:** NVIDIA, Anthropic or any OpenAI-compatible endpoint. Paste the key, pick a model (suggestions come from your provider's list), and test the connection.
 - **Correction:**
   - automatic correction on Send;
-  - how much to change: Quick Fix, Improve or Enhance;
+  - how much to change: Quick Fix, Improve, Enhance or Pro;
   - **output language:** *Keep my language* fixes only the English and leaves Hinglish as written. *Translate to English* turns Hinglish or any other language into clear English.
 - **Before sending:** preview, history, timeout, size limit.
 - **Try it:** paste a prompt and see exactly what Claude would receive. Protected code and paths are highlighted. Nothing is recorded.
@@ -59,7 +59,7 @@ Type in Claude Code as usual and press Send. The status bar shows `Correcting...
 | Command | |
 |---|---|
 | PromptPilot: Toggle Automatic Correction | On/off for Claude Code prompts |
-| PromptPilot: Set Correction Mode | **Quick Fix** (default): spelling, grammar, punctuation. **Improve**: also clarity. **Enhance**: also organizes long instructions. |
+| PromptPilot: Set Correction Mode | **Quick Fix** (default): spelling, grammar, punctuation. **Improve**: also clarity. **Enhance**: also organizes long instructions. **Pro**: rewrites a vague prompt into a brief and lists the files that likely matter (found on your machine). |
 | PromptPilot: Show Last Correction | Side-by-side diff of original and corrected |
 | PromptPilot: Undo Last Correction | Restores editor text, or copies your original if it was already sent |
 | PromptPilot: Correct Selection | Corrects selected text in any editor |
@@ -85,7 +85,7 @@ If you don't choose within a minute, your original prompt is sent.
 |---|---|---|
 | `promptpilot.enabled` | `true` | Master switch |
 | `promptpilot.autoCorrect` | `true` | Correct Claude Code prompts on Send |
-| `promptpilot.mode` | `quick` | `quick` / `improve` / `enhance` |
+| `promptpilot.mode` | `quick` | `quick` / `improve` / `enhance` / `pro` |
 | `promptpilot.outputLanguage` | `keep` | `keep` (fix English only) / `english` (translate Hinglish and other languages) |
 | `promptpilot.provider` | `nvidia` | `nvidia` / `anthropic` / `openai-compatible` |
 | `promptpilot.model` | *(provider default)* | NVIDIA: `google/gemma-4-31b-it`. Anthropic: `claude-opus-5-5`. |

@@ -27,7 +27,8 @@ interface Job {
   abort: AbortController
   abandon?: NodeJS.Timeout
 }
-export type BridgeHandler = (text: string, origin: string, signal: AbortSignal) => Promise<BridgeReply>
+/** `cwd`: the Claude session's project folder, when the mod could read it (pro mode searches only there). */
+export type BridgeHandler = (text: string, origin: string, signal: AbortSignal, cwd?: string) => Promise<BridgeReply>
 
 export interface BridgeInfo {
   port: number
@@ -102,7 +103,7 @@ export function startBridge(handler: BridgeHandler, maxBodyBytes: () => number, 
     const body = await readBody(req, maxBodyBytes() * 2 + 4096)
     if (body === null) return reply(res, 413, { error: 'too large' })
 
-    let parsed: { text?: unknown; origin?: unknown }
+    let parsed: { text?: unknown; origin?: unknown; cwd?: unknown }
     try {
       parsed = JSON.parse(body)
     } catch {
@@ -113,7 +114,7 @@ export function startBridge(handler: BridgeHandler, maxBodyBytes: () => number, 
     const abort = new AbortController()
     const job: Job = {
       abort,
-      answer: handler(parsed.text, String(parsed.origin ?? 'unknown'), abort.signal).catch((): BridgeReply => ({ action: 'pass' })),
+      answer: handler(parsed.text, String(parsed.origin ?? 'unknown'), abort.signal, typeof parsed.cwd === 'string' ? parsed.cwd : undefined).catch((): BridgeReply => ({ action: 'pass' })),
     }
     const jobId = randomBytes(12).toString('hex')
     jobs.set(jobId, job)

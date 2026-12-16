@@ -141,12 +141,14 @@
           "enum": [
             "quick",
             "improve",
-            "enhance"
+            "enhance",
+            "pro"
           ],
           "enumDescriptions": [
             "Spelling, grammar, punctuation and capitalization only.",
             "Also improves clarity and readability, keeping your structure.",
-            "Also organizes long instructions into readable sections. Never adds requirements."
+            "Also organizes long instructions into readable sections. Never adds requirements.",
+            "Rewrites a vague prompt into a brief and lists the files that likely matter. Your code never leaves your machine."
           ],
           "default": "quick",
           "order": 2,
@@ -218,7 +220,7 @@
           "minimum": 1000,
           "maximum": 60000,
           "order": 8,
-          "description": "Give up on a correction after this many milliseconds (up to 60000, one minute) and send the original prompt."
+          "description": "Give up on a correction after this many milliseconds (up to 60000, one minute) and send the original prompt. Pro mode waits 15000 unless you set a value here."
         },
         "promptpilot.maxPromptBytes": {
           "type": "number",

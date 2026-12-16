@@ -22,7 +22,7 @@ export interface SettingsDeps {
 const WRITABLE: Record<string, 'boolean' | 'string' | 'number' | readonly string[]> = {
   enabled: 'boolean',
   autoCorrect: 'boolean',
-  mode: ['quick', 'improve', 'enhance'],
+  mode: ['quick', 'improve', 'enhance', 'pro'],
   outputLanguage: ['keep', 'english'],
   provider: ['nvidia', 'anthropic', 'openai-compatible'],
   model: 'string',

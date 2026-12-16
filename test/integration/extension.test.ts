@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import * as vscode from 'vscode'
 import { BRIDGE_FILE, type BridgeInfo } from '../../src/bridge/server'
 import { makeFindHints } from '../../src/search/workspaceSearch'
+import { readSettings } from '../../src/config'
 
 interface Api {
   bridgeInfo(): BridgeInfo | undefined
@@ -48,6 +49,22 @@ suite('PromptPilot extension', () => {
     for (const v of ['v1', 'v2', 'v3']) assert.ok(hints.includes(`server/routes/${v}/auth.js`), hints)
     assert.ok(hints.includes("Several login matches exist; the prompt doesn't say which one."), hints)
     assert.ok(!hints.includes('.env') && !hints.includes('credentials'), hints)
+  })
+
+  test('pro waits 15 s by default but keeps a wait the user chose', async () => {
+    const c = () => vscode.workspace.getConfiguration('promptpilot')
+    try {
+      await c().update('mode', 'pro', vscode.ConfigurationTarget.Global)
+      assert.strictEqual(readSettings().timeoutMs, 15000)
+      await c().update('timeoutMs', 8000, vscode.ConfigurationTarget.Global)
+      assert.strictEqual(readSettings().timeoutMs, 8000)
+      await c().update('mode', 'quick', vscode.ConfigurationTarget.Global)
+      await c().update('timeoutMs', undefined, vscode.ConfigurationTarget.Global)
+      assert.strictEqual(readSettings().timeoutMs, 8000)
+    } finally {
+      await c().update('mode', undefined, vscode.ConfigurationTarget.Global)
+      await c().update('timeoutMs', undefined, vscode.ConfigurationTarget.Global)
+    }
   })
 
   test('registers every contributed command', async () => {

@@ -45,10 +45,20 @@ export function readSettings(): Settings {
     baseUrl: provider === 'nvidia' ? NVIDIA_BASE_URL : c.get<string>('baseUrl', '').trim(),
     effort: c.get<Effort>('effort', 'low'),
     preview: c.get('preview', false),
-    timeoutMs: c.get('timeoutMs', 8000),
+    timeoutMs: timeoutFor(c),
     maxPromptBytes: c.get('maxPromptBytes', 20480),
     historyEnabled: c.get('history.enabled', false),
   }
+}
+
+/** Pro writes a brief and searches the project, so it waits longer unless the user chose a wait. */
+export const PRO_DEFAULT_TIMEOUT_MS = 15_000
+
+function timeoutFor(c: vscode.WorkspaceConfiguration): number {
+  const set = c.inspect<number>('timeoutMs')
+  const chosen = set?.workspaceFolderValue ?? set?.workspaceValue ?? set?.globalValue
+  if (chosen !== undefined) return chosen
+  return c.get<string>('mode') === 'pro' ? PRO_DEFAULT_TIMEOUT_MS : c.get('timeoutMs', 8000)
 }
 
 export const update = (key: string, value: unknown) =>
