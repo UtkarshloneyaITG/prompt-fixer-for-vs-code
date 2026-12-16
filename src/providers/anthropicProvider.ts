@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { CORRECTION_SCHEMA, SYSTEM_PROMPT, userMessage } from '../core/systemPrompt'
+import { SYSTEM_PROMPT, schemaFor, userMessage } from '../core/systemPrompt'
 import type { AIProvider, CorrectionResult, FailureReason, PromptInput } from '../types'
 import { abortReason, parseCorrection, providerError, reasonForStatus } from './provider'
 
@@ -32,7 +32,7 @@ export class AnthropicProvider implements AIProvider {
           system: SYSTEM_PROMPT,
           messages: [{ role: 'user', content: userMessage(input.original, input.mode, input.language) }],
           output_config: {
-            format: { type: 'json_schema', schema: CORRECTION_SCHEMA },
+            format: { type: 'json_schema', schema: schemaFor(input.mode) },
             ...(this.opts.effort ? { effort: this.opts.effort } : {}),
           },
         },

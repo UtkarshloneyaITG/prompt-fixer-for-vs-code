@@ -129,6 +129,14 @@ describe('AnthropicProvider', () => {
     expect(await reasonOf(make(hang).testConnection(AbortSignal.timeout(20)))).toBe('timeout')
   })
 
+  it('sends the keywords schema in pro mode only', async () => {
+    const captured: Captured[] = []
+    await make(fakeFetch(200, message(answer), captured)).correctPrompt({ ...input, mode: 'pro' })
+    await make(fakeFetch(200, message(answer), captured)).correctPrompt(input)
+    expect(JSON.parse(String(captured[0].init.body)).output_config.format.schema.required).toContain('keywords')
+    expect(JSON.parse(String(captured[1].init.body)).output_config.format.schema.required).not.toContain('keywords')
+  })
+
   it('treats a refusal as a failure', async () => {
     expect(await reasonOf(make(fakeFetch(200, message('', 'refusal'))).correctPrompt(input))).toBe('refused')
   })
@@ -174,5 +182,17 @@ describe('parseCorrection', () => {
     ['an unterminated object', '{"corrected": "Fix the bug.", "changed": true'],
   ])('still rejects %s', (_n, raw) => {
     expect(() => parseCorrection(raw)).toThrow(/valid JSON/)
+  })
+})
+
+describe('parseCorrection keywords', () => {
+  it('reads pro keywords and caps them at 6', () => {
+    const r = parseCorrection('{"corrected":"x","changed":true,"confidence":0.9,"keywords":["login","auth","a","b","c","d","e"]}')
+    expect(r.keywords).toEqual(['login', 'auth', 'a', 'b', 'c', 'd'])
+  })
+  it('treats bad keywords as none, not a failure', () => {
+    expect(parseCorrection('{"corrected":"x","changed":true,"confidence":0.9,"keywords":"login"}').keywords).toEqual([])
+    expect(parseCorrection('{"corrected":"x","changed":true,"confidence":0.9,"keywords":[" auth ",3,""]}').keywords).toEqual(['auth'])
+    expect(parseCorrection('{"corrected":"x","changed":true,"confidence":0.9}').keywords).toBeUndefined()
   })
 })

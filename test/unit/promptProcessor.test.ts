@@ -260,3 +260,10 @@ describe('validateIntent', () => {
     expect(validateIntent('dont change it', 'Do not change it.', 'quick')).toBeNull()
   })
 })
+
+describe('validateIntent in pro mode', () => {
+  it('allows a pro brief up to 6x plus 300 characters', () => {
+    expect(validateIntent('login is broken', 'x'.repeat(15 * 6 + 300), 'pro')).toBeNull()
+    expect(validateIntent('login is broken', 'x'.repeat(15 * 6 + 301), 'pro')).toBe('length')
+  })
+})

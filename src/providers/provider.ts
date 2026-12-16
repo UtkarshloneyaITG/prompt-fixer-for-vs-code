@@ -25,7 +25,14 @@ export function parseCorrection(text: string): CorrectionResult {
   ) {
     throw new ProviderError('invalid-response', 'The model returned an unexpected JSON shape')
   }
-  return { corrected: d.corrected, changed: d.changed, confidence: d.confidence }
+  const result: CorrectionResult = { corrected: d.corrected, changed: d.changed, confidence: d.confidence }
+  // Search terms are a hint, never a reason to fail: anything malformed becomes "no terms".
+  if ('keywords' in d) {
+    result.keywords = Array.isArray(d.keywords)
+      ? d.keywords.flatMap((k) => (typeof k === 'string' && k.trim() ? [k.trim()] : [])).slice(0, 6)
+      : []
+  }
+  return result
 }
 
 const CONTROL_ESCAPES: Record<string, string> = { '\n': '\\n', '\r': '\\r', '\t': '\\t' }

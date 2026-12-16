@@ -40,8 +40,9 @@ MODES:
 - quick: fix only spelling, grammar, punctuation, and capitalization. Keep the sentence structure and wording.
 - improve: also make sentences clearer and remove confusing wording, keeping the original structure and order wherever possible.
 - enhance: also organize long instructions so a coding assistant can act on them. Only a prompt of four or more sentences that mixes background, the task and constraints may get short headings such as "Context", "Task", "Requirements" and "Don't", and only headings that have content from the prompt. Anything shorter keeps its sentences and gets no headings or numbered steps: correct it as in improve. Keep lists the developer wrote as lists. Every original requirement must still be present, and nothing new may be added.
+- pro: rewrite the prompt into a short brief a coding assistant can act on at once, using only these headings and only those that have content from the prompt: "Problem" (or "Task" for a feature request), "Expected", "Actual", "Constraints", "Missing info". Under "Missing info", list as questions what the developer did not say but the assistant will need (for example the exact error message, when it happens, which version); never answer them and never guess a cause, a fix, a file or an error text. You may reword within a section as in improve, but every original requirement, condition and negation must still be present and nothing new may be stated as fact. Also return "keywords": 0 to 6 short English search terms for finding the relevant code in the developer's project (for example "login", "signin", "auth"), translating Hinglish or other languages; return an empty list when the prompt is not about the developer's own code. Set "changed" to false only when the prompt is already a clear brief.
 
-Return only JSON matching the schema: "corrected" is the full corrected prompt (empty when nothing changed), "changed" says whether you changed anything, "confidence" (0 to 1) is how sure you are that the meaning is unchanged.`
+Return only JSON matching the schema: "corrected" is the full corrected prompt (empty when nothing changed), "changed" says whether you changed anything, "confidence" (0 to 1) is how sure you are that the meaning is unchanged. In pro mode only, also return "keywords" as described there.`
 
 export const CORRECTION_SCHEMA = {
   type: 'object',
@@ -53,6 +54,14 @@ export const CORRECTION_SCHEMA = {
   required: ['corrected', 'changed', 'confidence'],
   additionalProperties: false,
 } as const
+
+export const PRO_SCHEMA = {
+  ...CORRECTION_SCHEMA,
+  properties: { ...CORRECTION_SCHEMA.properties, keywords: { type: 'array', items: { type: 'string' } } },
+  required: [...CORRECTION_SCHEMA.required, 'keywords'],
+} as const
+
+export const schemaFor = (mode: CorrectionMode) => (mode === 'pro' ? PRO_SCHEMA : CORRECTION_SCHEMA)
 
 export const userMessage = (text: string, mode: CorrectionMode, language: OutputLanguage = 'keep') =>
   `MODE: ${mode}\nOUTPUT LANGUAGE: ${language}\n\n<prompt>\n${text}\n</prompt>`

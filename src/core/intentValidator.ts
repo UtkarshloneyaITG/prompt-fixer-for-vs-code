@@ -16,8 +16,11 @@ const LENGTH_BOUNDS: Record<CorrectionMode, [number, number]> = {
   quick: [0.7, 1.4],
   improve: [0.5, 1.8],
   enhance: [0.5, 3],
+  pro: [0.5, 6],
 }
-const LENGTH_SLACK = 40
+// Characters allowed below / above the bounds, so short prompts aren't judged by ratio alone.
+// A pro brief turns one line into a few sections, so it gets more room above.
+const LENGTH_SLACK: Record<CorrectionMode, [number, number]> = { quick: [40, 40], improve: [40, 40], enhance: [40, 40], pro: [40, 300] }
 
 const count = (s: string, re: RegExp) => (s.match(re) ?? []).length
 
@@ -34,10 +37,12 @@ export function validateIntent(original: string, corrected: string, mode: Correc
 
   if (count(corrected, NEGATION_RE) < count(original, NEGATION_RE)) return 'negation-dropped'
 
-  const [lo, hi] = LENGTH_BOUNDS[translated && mode === 'quick' ? 'improve' : mode]
+  const bounds = translated && mode === 'quick' ? 'improve' : mode
+  const [lo, hi] = LENGTH_BOUNDS[bounds]
+  const [below, above] = LENGTH_SLACK[bounds]
   const a = original.trim().length
   const b = corrected.trim().length
-  if (b < a * lo - LENGTH_SLACK || b > a * hi + LENGTH_SLACK) return 'length'
+  if (b < a * lo - below || b > a * hi + above) return 'length'
 
   if (ANSWER_OPENING_RE.test(corrected) && !ANSWER_OPENING_RE.test(original)) return 'answered'
   if (count(corrected, /```|~~~/g) > count(original, /```|~~~/g)) return 'added-code'

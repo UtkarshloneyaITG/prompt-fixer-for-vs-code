@@ -1,6 +1,6 @@
-export type CorrectionMode = 'quick' | 'improve' | 'enhance'
+export type CorrectionMode = 'quick' | 'improve' | 'enhance' | 'pro'
 
-export const MODES: readonly CorrectionMode[] = ['quick', 'improve', 'enhance']
+export const MODES: readonly CorrectionMode[] = ['quick', 'improve', 'enhance', 'pro']
 
 /** `keep`: fix only the English, leave other languages as written. `english`: translate everything to English. */
 export type OutputLanguage = 'keep' | 'english'
@@ -16,6 +16,8 @@ export interface CorrectionResult {
   corrected: string
   changed: boolean
   confidence: number
+  /** Pro mode only: 0–6 search terms for the project's code. Absent in other modes. */
+  keywords?: string[]
 }
 
 export interface AIProvider {
