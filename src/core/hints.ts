@@ -48,6 +48,8 @@ const LABEL_MAX = 60
 const VERSION_SEGMENT = /^v\d+$/i
 // Notes, plans and READMEs: hints point at code unless the user named the document.
 const DOC_RE = /(?:^|\/)docs?\/|\.(?:md|mdx|markdown|txt|rst|adoc)$/i
+// UI text in other languages: it mentions every feature by name but holds no code.
+const TRANSLATION_RE = /(?:^|\/)(?:locales?|i18n|l10n|lang|langs|translations|messages)\//i
 const DEFINITION_RE = /\b(?:function|def|class|interface|router\.\w+|app\.(?:get|post|put|patch|delete)|export)\b/
 // A long run with a digit in it looks like a key or token; long plain words (paths, snake_case) don't.
 const RANDOM_RUN_RE = /[A-Za-z0-9+=_-]{24,}/g
@@ -88,7 +90,7 @@ export function rankHints(matches: Match[], signals: Signals): RankedHints {
   }
 
   // A version ("v2") only boosts; a file it alone matched is just another file under v2/.
-  const scored = [...files].filter(([key, f]) => f.realHit && (f.userHit || !DOC_RE.test(key))).map(([key, f]) => ({
+  const scored = [...files].filter(([key, f]) => f.realHit && (f.userHit || !(DOC_RE.test(key) || TRANSLATION_RE.test(key)))).map(([key, f]) => ({
     key,
     match: f.best,
     userHit: f.userHit,
@@ -126,6 +128,17 @@ export function formatHints(r: RankedHints): string {
     }
   }
   return lines.join('\n')
+}
+
+/**
+ * The model lists its most specific term first ("nvidia" before "provider"). When that term matches
+ * nothing, what the project lacks is the thing asked about, and the broader terms' matches would only
+ * point Claude at the wrong files: keep just the matches of terms the user wrote.
+ */
+export function focusMatches(keywords: Keyword[], matches: Match[]): Match[] {
+  const lead = keywords.find((k) => !k.fromUser)
+  if (!lead || matches.some((m) => m.keyword.term === lead.term)) return matches
+  return matches.filter((m) => m.keyword.fromUser)
 }
 
 /** File paths the user wrote (with an extension, so not routes) that matched no file in the project. */

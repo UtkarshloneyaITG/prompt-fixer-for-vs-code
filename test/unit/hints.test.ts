@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatHints, missingPaths, pickSearchRoot, rankHints, type Match, type Signals } from '../../src/core/hints'
+import { focusMatches, formatHints, missingPaths, pickSearchRoot, rankHints, type Match, type Signals } from '../../src/core/hints'
 import type { Keyword } from '../../src/core/keywords'
 
 const kw = (term: string): Keyword => ({ term, kind: 'word', fromUser: false })
@@ -88,6 +88,22 @@ describe('rankHints / formatHints', () => {
     const text = formatHints({ groups: [], missing: ['src/auth/login.ts'] })
     expect(text).toMatch(/^Likely relevant files/)
     expect(text).toContain('Not found in this project: src/auth/login.ts')
+  })
+
+  it('leaves translation files out', () => {
+    const r = rankHints([m('app/locales/ar.json', 1603, '"pickProvider": "x"', kw('provider')), m('src/i18n/en.json', 3, 'provider', kw('provider')), m('src/llm/provider.ts', 4, 'export class Provider {', kw('provider'))], empty)
+    expect(r.groups.flatMap((g) => g.items.map((i) => i.path))).toEqual(['src/llm/provider.ts'])
+  })
+
+  it('lists nothing from the AI\'s other words when its most specific word matched nothing', () => {
+    const user = { term: 'config/settings.py', kind: 'path' as const, fromUser: true }
+    const keywords = [user, kw('nvidia'), kw('provider')]
+    const providerHit = m('src/llm/provider.ts', 4, 'export class Provider {', kw('provider'))
+    const userHit = m('config/settings.py', 1, '', user, true)
+    expect(focusMatches(keywords, [providerHit, userHit])).toEqual([userHit])
+    const nvidiaHit = m('src/llm/nvidia.ts', 1, 'nvidia', kw('nvidia'))
+    expect(focusMatches(keywords, [providerHit, nvidiaHit])).toEqual([providerHit, nvidiaHit])
+    expect(focusMatches([kw('login')], [])).toEqual([])
   })
 
   it('trims a long label to 60 characters', () => {

@@ -130,6 +130,11 @@ export function filterExisting(matches: Match[], root: string): Match[] {
   return matches.filter((m) => existsSync(join(root, m.path)))
 }
 
+/** Of the paths a listing didn't find, those really not on disk (a listing can be cut short by its budget). */
+export function stillMissing(paths: string[], root: string): string[] {
+  return paths.filter((p) => !existsSync(join(root, p)))
+}
+
 /** Uncommitted files and those in the last 5 commits; empty outside a git repository. */
 export async function gitChanged(root: string, budgetMs = 500): Promise<Set<string>> {
   const git = (args: string[]) =>

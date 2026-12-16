@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { filterExisting, findRipgrep, gitChanged, listFiles, nameMatches, parseRgJson, runRipgrep } from '../../src/search/localSearch'
+import { filterExisting, findRipgrep, gitChanged, listFiles, nameMatches, parseRgJson, runRipgrep, stillMissing } from '../../src/search/localSearch'
 import { formatHints, missingPaths, rankHints, type Match } from '../../src/core/hints'
 import { modelKeywords } from '../../src/core/keywords'
 import type { Keyword } from '../../src/core/keywords'
@@ -90,6 +90,13 @@ describe('local search', () => {
     writeFileSync(join(dir, 'zz.ts'), 'export function handleLogin() {}\n')
     const r = await runRipgrep(rg!, dir, [kw('auth'), kw('handleLogin', 'identifier', true)], 1000)
     expect(r.map((x) => x.path)).toContain('zz.ts')
+  })
+
+  it('never calls a file missing when it is on disk (a listing cut short by the budget)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pp-'))
+    mkdirSync(join(dir, 'src'))
+    writeFileSync(join(dir, 'src', 'a.ts'), '')
+    expect(stillMissing(['src/a.ts', 'src/nope.ts'], dir)).toEqual(['src/nope.ts'])
   })
 
   it('matches whole words in file names, not parts of words', () => {
