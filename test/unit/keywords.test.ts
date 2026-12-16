@@ -42,6 +42,12 @@ describe('localKeywords', () => {
   })
 })
 
+describe('modelKeywords: generic words', () => {
+  it('drops words that describe the request rather than the code', () => {
+    expect(modelKeywords(['login', 'error', 'fix', 'page', 'bug', 'js', 'auth']).map((k) => k.term)).toEqual(['login', 'auth'])
+  })
+})
+
 describe('modelKeywords', () => {
   it('marks model terms as plain words not from the user', () => {
     expect(modelKeywords(['login', 'Login', ' auth '])).toEqual([

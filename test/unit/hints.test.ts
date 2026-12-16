@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatHints, pickSearchRoot, rankHints, type Match, type Signals } from '../../src/core/hints'
+import { formatHints, missingPaths, pickSearchRoot, rankHints, type Match, type Signals } from '../../src/core/hints'
 import type { Keyword } from '../../src/core/keywords'
 
 const kw = (term: string): Keyword => ({ term, kind: 'word', fromUser: false })
@@ -33,8 +33,8 @@ describe('rankHints / formatHints', () => {
   })
 
   it('ranks a changed file and a file-name hit above a plain mention', () => {
-    const r = rankHints([m('docs/notes.md', 1, 'login'), m('src/auth/login.ts', 1, 'x', kw('login'), true), m('src/session.ts', 4, 'login')], { open: new Set(), changed: new Set(['src/session.ts']) })
-    expect(r.groups.map((g) => g.items[0].path)).toEqual(['src/session.ts', 'src/auth/login.ts', 'docs/notes.md'])
+    const r = rankHints([m('src/notes.ts', 1, 'login'), m('src/auth/login.ts', 1, 'x', kw('login'), true), m('src/session.ts', 4, 'login')], { open: new Set(), changed: new Set(['src/session.ts']) })
+    expect(r.groups.map((g) => g.items[0].path)).toEqual(['src/session.ts', 'src/auth/login.ts', 'src/notes.ts'])
   })
 
   it('keeps at most 5 groups and returns "" for none', () => {
@@ -69,6 +69,25 @@ describe('rankHints / formatHints', () => {
     const paths = r.groups.flatMap((g) => g.items.map((i) => i.path))
     expect(paths).not.toContain('server/v2/mailer.js')
     expect(paths[0]).toBe('server/routes/v2/auth.js')
+  })
+
+  it('leaves documentation out unless the user named it', () => {
+    const r = rankHints([
+      m('CLAUDE.md', 9, 'login flow notes', kw('login')),
+      m('docs/auth.md', 1, '', kw('login'), true),
+      m('app/routes/app.login.jsx', 1, '', kw('login'), true),
+      m('README.md', 1, '', { term: 'README.md', kind: 'path', fromUser: true }, true),
+    ], { open: new Set(['CLAUDE.md']), changed: new Set() })
+    expect(r.groups.flatMap((g) => g.items.map((i) => i.path)).sort()).toEqual(['README.md', 'app/routes/app.login.jsx'])
+  })
+
+  it('names a file the user wrote that is not in the project, even with no other hints', () => {
+    const user = { term: 'src/auth/login.ts', kind: 'path' as const, fromUser: true }
+    expect(missingPaths([user, { term: '/api/v2/login', kind: 'path', fromUser: true }, kw('login')], [])).toEqual(['src/auth/login.ts'])
+    expect(missingPaths([user], [m('src/auth/login.ts', 1, '', user, true)])).toEqual([])
+    const text = formatHints({ groups: [], missing: ['src/auth/login.ts'] })
+    expect(text).toMatch(/^Likely relevant files/)
+    expect(text).toContain('Not found in this project: src/auth/login.ts')
   })
 
   it('trims a long label to 60 characters', () => {

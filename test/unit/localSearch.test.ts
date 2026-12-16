@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { filterExisting, findRipgrep, gitChanged, listFiles, nameMatches, parseRgJson, runRipgrep } from '../../src/search/localSearch'
-import type { Match } from '../../src/core/hints'
+import { formatHints, missingPaths, rankHints, type Match } from '../../src/core/hints'
+import { modelKeywords } from '../../src/core/keywords'
 import type { Keyword } from '../../src/core/keywords'
 
 const kw = (term: string, kind: Keyword['kind'] = 'word', fromUser = false): Keyword => ({ term, kind, fromUser })
@@ -89,6 +90,28 @@ describe('local search', () => {
     writeFileSync(join(dir, 'zz.ts'), 'export function handleLogin() {}\n')
     const r = await runRipgrep(rg!, dir, [kw('auth'), kw('handleLogin', 'identifier', true)], 1000)
     expect(r.map((x) => x.path)).toContain('zz.ts')
+  })
+
+  it('matches whole words in file names, not parts of words', () => {
+    const files = ['docs/plans/cart-fixes.md', 'app/routes/app.login.jsx', 'src/loginForm.tsx', 'src/authenticate.js', 'app/auth.server.js']
+    const r = nameMatches(files, [kw('fix'), kw('login'), kw('auth')])
+    expect(r.map((x) => x.path).sort()).toEqual(['app/auth.server.js', 'app/routes/app.login.jsx', 'src/loginForm.tsx'])
+  })
+
+  it('reproduces the real report: login code first, no docs, and the missing path is named', () => {
+    const files = ['CLAUDE.md', 'app/routes/error.jsx', 'app/routes/app.login.jsx', 'app/shopify.server.js', 'docs/superpowers/plans/2026-10-27-product-find-answer-fixes.md', 'scripts/backfill_wa_marketing_fixes.py']
+    const user = kw('src/auth/login.ts', 'path', true)
+    const keywords = [user, ...modelKeywords(['login', 'error', 'fix'])]
+    const content: Match[] = [
+      { path: 'app/shopify.server.js', line: 40, text: '  login: authenticate.login,', keyword: kw('login'), inPath: false },
+      { path: 'CLAUDE.md', line: 9, text: '- If multiple fixes land in one session,', keyword: kw('fix'), inPath: false },
+    ]
+    const matches = [...nameMatches(files, keywords), ...content]
+    const text = formatHints({ ...rankHints(matches, { open: new Set(['CLAUDE.md']), changed: new Set() }), missing: missingPaths(keywords, matches) })
+    expect(text).toContain('app/routes/app.login.jsx')
+    expect(text).toContain('app/shopify.server.js:40')
+    expect(text).not.toMatch(/CLAUDE\.md|fixes|error\.jsx/)
+    expect(text).toContain('Not found in this project: src/auth/login.ts')
   })
 
   it.skipIf(!rg)('finds content with the real ripgrep and skips secret files', async () => {

@@ -2,7 +2,7 @@
 // editor and git signals, all on this machine. Returns the formatted section for the brief.
 import { relative } from 'node:path'
 import * as vscode from 'vscode'
-import { formatHints, rankHints } from '../core/hints'
+import { formatHints, missingPaths, rankHints } from '../core/hints'
 import type { Keyword } from '../core/keywords'
 import { filterExisting, findRipgrep, gitChanged, listFiles, nameMatches, runRipgrep, SKIP_GLOBS } from './localSearch'
 
@@ -19,7 +19,7 @@ export function makeFindHints(root: string) {
       gitChanged(root),
     ])
     const matches = filterExisting([...content, ...nameMatches(files, keywords)], root)
-    return formatHints(rankHints(matches, { open: openFiles(root), changed }))
+    return formatHints({ ...rankHints(matches, { open: openFiles(root), changed }), missing: missingPaths(keywords, matches) })
   }
 }
 

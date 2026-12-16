@@ -108,13 +108,16 @@ function namesFor(files: string[], keywords: Keyword[], cap: number): Match[] {
     const lower = file.toLowerCase()
     const segments = lower.split('/')
     const name = segments[segments.length - 1].replace(/\.[^.]+$/, '')
+    // "app.login", "loginForm", "auth-server" → words; "fixes" is not the word "fix".
+    const words = file.split('/').pop()!.replace(/\.[^.]+$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/)
     for (const k of keywords) {
       const term = k.term.toLowerCase().replace(/\\/g, '/').replace(/^\.?\//, '')
       const hit =
         k.kind === 'path' ? lower === term || lower.endsWith('/' + term) || lower.startsWith(term + '/')
         : k.kind === 'version' ? segments.includes(term)
         : k.kind === 'env' ? false
-        : name.includes(term)
+        : k.kind === 'identifier' ? name.includes(term)
+        : words.includes(term) || words.includes(term + 's')
       if (hit) matches.push({ path: file, line: 1, text: '', keyword: k, inPath: true })
       if (matches.length >= cap) return matches
     }

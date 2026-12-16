@@ -35,6 +35,8 @@ export interface HintGroup {
 
 export interface RankedHints {
   groups: HintGroup[]
+  /** Files the user named that aren't in the project. */
+  missing?: string[]
   /** Set when the top group holds parallel matches and nothing the user wrote picks one. */
   ambiguousOn?: string
 }
@@ -44,6 +46,8 @@ const MAX_GROUPS = 5
 const MAX_ITEMS = 5
 const LABEL_MAX = 60
 const VERSION_SEGMENT = /^v\d+$/i
+// Notes, plans and READMEs: hints point at code unless the user named the document.
+const DOC_RE = /(?:^|\/)docs?\/|\.(?:md|mdx|markdown|txt|rst|adoc)$/i
 const DEFINITION_RE = /\b(?:function|def|class|interface|router\.\w+|app\.(?:get|post|put|patch|delete)|export)\b/
 // A long run with a digit in it looks like a key or token; long plain words (paths, snake_case) don't.
 const RANDOM_RUN_RE = /[A-Za-z0-9+=_-]{24,}/g
@@ -84,7 +88,7 @@ export function rankHints(matches: Match[], signals: Signals): RankedHints {
   }
 
   // A version ("v2") only boosts; a file it alone matched is just another file under v2/.
-  const scored = [...files].filter(([, f]) => f.realHit).map(([key, f]) => ({
+  const scored = [...files].filter(([key, f]) => f.realHit && (f.userHit || !DOC_RE.test(key))).map(([key, f]) => ({
     key,
     match: f.best,
     userHit: f.userHit,
@@ -110,8 +114,9 @@ export function rankHints(matches: Match[], signals: Signals): RankedHints {
 }
 
 export function formatHints(r: RankedHints): string {
-  if (!r.groups.length) return ''
+  if (!r.groups.length && !r.missing?.length) return ''
   const lines = [HINTS_HEADER]
+  if (r.missing?.length) lines.push(`Not found in this project: ${r.missing.join(', ')}`)
   if (r.ambiguousOn) lines.push(`Several ${r.ambiguousOn} matches exist; the prompt doesn't say which one.`)
   for (const g of r.groups) {
     for (const i of g.items) {
@@ -121,6 +126,12 @@ export function formatHints(r: RankedHints): string {
     }
   }
   return lines.join('\n')
+}
+
+/** File paths the user wrote (with an extension, so not routes) that matched no file in the project. */
+export function missingPaths(keywords: Keyword[], matches: Match[]): string[] {
+  const found = new Set(matches.map((m) => m.keyword.term))
+  return keywords.filter((k) => k.fromUser && k.kind === 'path' && /\.[A-Za-z0-9]+$/.test(k.term) && !found.has(k.term)).map((k) => k.term)
 }
 
 /**

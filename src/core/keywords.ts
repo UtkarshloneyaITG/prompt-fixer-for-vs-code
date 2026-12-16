@@ -59,8 +59,17 @@ export function localKeywords(tokens: string[], blocks: string[]): Keyword[] {
   return dedupe(found)
 }
 
+// Words that describe the request, not the code: models suggest them, and they match half of any project.
+const GENERIC_TERMS = new Set([
+  'fix', 'fixes', 'fixed', 'error', 'errors', 'bug', 'bugs', 'issue', 'issues', 'problem', 'problems', 'page', 'pages',
+  'broken', 'break', 'work', 'working', 'works', 'crash', 'crashes', 'fail', 'fails', 'failed', 'failing', 'failure',
+  'help', 'change', 'changes', 'update', 'add', 'remove', 'make', 'check', 'code', 'file', 'files', 'function',
+  'feature', 'thing', 'stuff', 'please', 'new', 'old', 'not', 'wrong', 'happen', 'happens', 'try',
+])
+
 export function modelKeywords(terms: string[]): Keyword[] {
-  return dedupe(terms.map((t) => t.trim()).filter(Boolean).map((term) => ({ term, kind: 'word' as const, fromUser: false })), true)
+  const useful = terms.map((t) => t.trim()).filter((t) => t.length >= 3 && !GENERIC_TERMS.has(t.toLowerCase()))
+  return dedupe(useful.map((term) => ({ term, kind: 'word' as const, fromUser: false })), true)
 }
 
 function dedupe(list: (Keyword | undefined)[], ignoreCase = false): Keyword[] {
