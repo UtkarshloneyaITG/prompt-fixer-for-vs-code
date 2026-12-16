@@ -26,7 +26,7 @@ const ENGLISH_COMMANDS = new Set(['go', 'make', 'code', 'find', 'cat', 'bundle',
 // A flag may take one value (`-X POST`, `-n staging`); quoted values are their own alternative.
 const SHELL_ARG = String.raw`-{1,2}[A-Za-z0-9][\w-]*(?:=[^\s,;]+|[ \t]+(?![-"'])[^\s,;"'()]+)?|"[^"\n]*"|'[^'\n]*'|[^\s,;"'()]*[./@:=*\\][^\s,;"'()]*`
 
-const EXTENSIONS =
+export const EXTENSIONS =
   'ts|tsx|mts|cts|js|jsx|mjs|cjs|json|jsonc|md|mdx|py|pyi|ipynb|rb|go|rs|java|kt|kts|scala|cs|csproj|sln|cpp|cc|cxx|c|h|hpp|swift|dart|php|html|htm|css|scss|sass|less|vue|svelte|astro|yml|yaml|toml|ini|cfg|conf|env|sh|bash|zsh|ps1|bat|cmd|sql|prisma|graphql|gql|proto|txt|log|csv|xml|svg|png|jpg|jpeg|gif|webp|ico|pdf|lock|tf|tfvars|hcl|gradle|properties|plist|wasm|zip|gz|map'
 
 // A whole line that is clearly code, pasted without backticks. Each signal is something prose rarely
