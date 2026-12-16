@@ -1,10 +1,12 @@
 import * as assert from 'node:assert'
 import { request } from 'node:http'
 import { execSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as vscode from 'vscode'
 import { BRIDGE_FILE, type BridgeInfo } from '../../src/bridge/server'
+import { makeFindHints } from '../../src/search/workspaceSearch'
 
 interface Api {
   bridgeInfo(): BridgeInfo | undefined
@@ -32,6 +34,20 @@ suite('PromptPilot extension', () => {
     const ext = vscode.extensions.getExtension<Api>('promptpilot.promptpilot')
     assert.ok(ext, 'extension is installed in the test host')
     api = await ext.activate()
+  })
+
+  test('pro hints name the parallel login routes and never a secret file', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'pp-project-'))
+    for (const v of ['v1', 'v2', 'v3']) {
+      mkdirSync(join(root, 'server', 'routes', v), { recursive: true })
+      writeFileSync(join(root, 'server', 'routes', v, 'auth.js'), `router.post('/api/${v}/login', login)\n`)
+    }
+    writeFileSync(join(root, '.env'), 'LOGIN_SECRET=abc\n')
+    writeFileSync(join(root, 'credentials.json'), '{"login":"x"}\n')
+    const hints = await makeFindHints(root)([{ term: 'login', kind: 'word', fromUser: false }], new AbortController().signal)
+    for (const v of ['v1', 'v2', 'v3']) assert.ok(hints.includes(`server/routes/${v}/auth.js`), hints)
+    assert.ok(hints.includes("Several login matches exist; the prompt doesn't say which one."), hints)
+    assert.ok(!hints.includes('.env') && !hints.includes('credentials'), hints)
   })
 
   test('registers every contributed command', async () => {
