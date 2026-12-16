@@ -263,6 +263,13 @@ describe('validateIntent', () => {
 })
 
 describe('validateIntent in pro mode', () => {
+  it('lets pro turn a numbered list into bullets but not drop a number from the text', () => {
+    const original = '## bugs\n1. login fails\n2. upload fails over 5mb\n3. spam'
+    expect(validateIntent(original, '## Problem\n- Login fails.\n- Upload fails over 5 MB.\n- Spam.', 'pro')).toBeNull()
+    expect(validateIntent(original, '## Problem\n- Login fails.\n- Upload fails when large.\n- Spam.', 'pro')).toBe('numbers-changed')
+    expect(validateIntent(original, '## Bugs\n- login fails\n- upload fails over 5mb\n- spam', 'quick')).toBe('numbers-changed')
+  })
+
   it('allows a pro brief up to 6x plus 300 characters', () => {
     expect(validateIntent('login is broken', 'x'.repeat(15 * 6 + 300), 'pro')).toBeNull()
     expect(validateIntent('login is broken', 'x'.repeat(15 * 6 + 301), 'pro')).toBe('length')

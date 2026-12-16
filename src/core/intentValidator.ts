@@ -8,6 +8,7 @@ const NUMBER_RE = /\d+(?:[.,]\d+)*/g
 const NEGATION_RE =
   /\b(?:not|never|no|none|nothing|without|avoid|don['’]?t|doesn['’]?t|didn['’]?t|isn['’]?t|aren['’]?t|wasn['’]?t|shouldn['’]?t|mustn['’]?t|can['’]?t|cannot|won['’]?t|wouldn['’]?t|nahi|nahin|mat)\b/gi
 const ANSWER_OPENING_RE = /^\s*(?:sure|certainly|of course|here(?:['’]s| is| are)|i(?:['’]ll| will| can| have)|okay|ok,)\b/i
+const ORDERED_MARKER_RE = /^\s*\d+[.)]\s+/gm
 const LIST_ITEM_RE = /^\s*(?:[-*+]|\d+[.)])\s+/gm
 const HEADING_RE = /^\s{0,3}#{1,6}\s/gm
 
@@ -32,8 +33,11 @@ function tally(s: string, re: RegExp): Map<string, number> {
 
 /** `translated`: the text was also translated to English, which may change its length and wording. */
 export function validateIntent(original: string, corrected: string, mode: CorrectionMode, translated = false): IntentProblem | null {
-  const after = tally(corrected, NUMBER_RE)
-  for (const [n, c] of tally(original, NUMBER_RE)) if ((after.get(n) ?? 0) < c) return 'numbers-changed'
+  // A pro brief may turn "1. 2. 3." into bullets: list numbering is layout there, and the structure
+  // check below still counts every item. Numbers in the text itself must all survive in every mode.
+  const numbersIn = (t: string) => tally(mode === 'pro' ? t.replace(ORDERED_MARKER_RE, '') : t, NUMBER_RE)
+  const after = numbersIn(corrected)
+  for (const [n, c] of numbersIn(original)) if ((after.get(n) ?? 0) < c) return 'numbers-changed'
 
   if (count(corrected, NEGATION_RE) < count(original, NEGATION_RE)) return 'negation-dropped'
 

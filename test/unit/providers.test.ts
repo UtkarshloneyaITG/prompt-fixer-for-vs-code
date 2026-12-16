@@ -37,6 +37,16 @@ describe('OpenAICompatibleProvider (NVIDIA)', () => {
     expect(body.messages[1].content).toContain('<prompt>\nfix teh bug\n</prompt>')
   })
 
+  it('gives a pro brief more room to answer than a correction', async () => {
+    const captured: Captured[] = []
+    const long = { ...input, original: 'x'.repeat(1000) }
+    await make(fakeFetch(200, chat(answer), captured)).correctPrompt(long)
+    await make(fakeFetch(200, chat(answer), captured)).correctPrompt({ ...long, mode: 'pro' })
+    const [plain, pro] = captured.map((c) => JSON.parse(String(c.init.body)).max_tokens)
+    expect(plain).toBe(4096 + 2000)
+    expect(pro).toBe(8192 + 4000)
+  })
+
   it('tells the model which output language to use', async () => {
     const captured: Captured[] = []
     await make(fakeFetch(200, chat(answer), captured)).correctPrompt({ ...input, language: 'english' })

@@ -24,7 +24,8 @@ export class OpenAICompatibleProvider implements AIProvider {
       ],
       // Reasoning models (Nemotron Ultra and similar) think before answering, and that thinking
       // counts against max_tokens; 1k ran out mid-answer on a 148-character prompt.
-      Math.min(16000, 4096 + Math.ceil(input.original.length * 2)),
+      // A pro brief is longer than the prompt it rewrites; a long prompt's brief ran out at the plain budget.
+      input.mode === 'pro' ? Math.min(16000, 8192 + Math.ceil(input.original.length * 4)) : Math.min(16000, 4096 + Math.ceil(input.original.length * 2)),
       signal,
     )
     const choice = data.choices?.[0]
