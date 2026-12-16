@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest'
+import { formatHints, pickSearchRoot, rankHints, type Match, type Signals } from '../../src/core/hints'
+import type { Keyword } from '../../src/core/keywords'
+
+const kw = (term: string): Keyword => ({ term, kind: 'word', fromUser: false })
+const m = (path: string, line: number, text: string, keyword = kw('login'), inPath = false): Match => ({ path, line, text, keyword, inPath })
+const empty: Signals = { open: new Set(), changed: new Set() }
+const fixture = [
+  m('server/routes/v1/auth.js', 15, "router.post('/api/v1/login', login)"),
+  m('server/routes/v2/auth.js', 22, "router.post('/api/v2/login', login)"),
+  m('server/routes/v3/auth.ts', 9, "router.post('/api/v3/login', login)"),
+  m('README.md', 3, 'Users can login with email.'),
+]
+const v2UserKeywordMatch = m('server/routes/v2/auth.js', 22, "router.post('/api/v2/login', login)", { term: 'v2', kind: 'version', fromUser: true }, true)
+const manyMatches = (n: number) => Array.from({ length: n }, (_, i) => m(`src/mod${i}/file${i}.ts`, 1, 'login()'))
+
+describe('rankHints / formatHints', () => {
+  it('groups parallel versions and flags the ambiguity', () => {
+    const r = rankHints(fixture, { open: new Set(['server/routes/v2/auth.js']), changed: new Set() })
+    expect(r.groups[0].items.map((i) => i.path)).toEqual(['server/routes/v2/auth.js', 'server/routes/v1/auth.js', 'server/routes/v3/auth.ts'])
+    expect(r.ambiguousOn).toBe('login')
+    const text = formatHints(r)
+    expect(text).toMatch(/^Likely relevant files \(keyword match, verify before relying on them\):/)
+    expect(text).toContain("Several login matches exist; the prompt doesn't say which one.")
+    expect(text).toContain('- v2: server/routes/v2/auth.js:22')
+    expect(text).toContain('(open in editor)')
+  })
+
+  it('a version the user wrote picks the match and removes the ambiguity', () => {
+    const r = rankHints([...fixture, v2UserKeywordMatch], empty)
+    expect(r.groups[0].items[0].path).toBe('server/routes/v2/auth.js')
+    expect(r.ambiguousOn).toBeUndefined()
+  })
+
+  it('ranks a changed file and a file-name hit above a plain mention', () => {
+    const r = rankHints([m('docs/notes.md', 1, 'login'), m('src/auth/login.ts', 1, 'x', kw('login'), true), m('src/session.ts', 4, 'login')], { open: new Set(), changed: new Set(['src/session.ts']) })
+    expect(r.groups.map((g) => g.items[0].path)).toEqual(['src/session.ts', 'src/auth/login.ts', 'docs/notes.md'])
+  })
+
+  it('keeps at most 5 groups and returns "" for none', () => {
+    expect(rankHints(manyMatches(20), empty).groups.length).toBe(5)
+    expect(formatHints({ groups: [] })).toBe('')
+  })
+
+  it('drops a label that holds a secret but keeps the path', () => {
+    const r = rankHints([m('src/config.ts', 4, 'const API_KEY = "nvapi-abcdefghijklmnop"', kw('api'))], empty)
+    expect(r.groups[0].items[0]).toMatchObject({ path: 'src/config.ts', line: 4 })
+    expect(r.groups[0].items[0].label).toBeUndefined()
+  })
+
+  it('keeps a label with a long plain path or name', () => {
+    const r = rankHints([m('src/a.ts', 1, "import x from '../components/authentication_and_session/LoginForm'")], empty)
+    expect(r.groups[0].items[0].label).toBeDefined()
+  })
+
+  it('trims a long label to 60 characters', () => {
+    const r = rankHints([m('src/a.ts', 1, `export function login() { ${'x'.repeat(100)} }`)], empty)
+    expect(r.groups[0].items[0].label!.length).toBeLessThanOrEqual(60)
+  })
+})
+
+describe('pickSearchRoot', () => {
+  it('picks the search root only when the session folder is inside the window', () => {
+    expect(pickSearchRoot('d:/app/server', ['d:/app'])).toBe('d:/app')
+    expect(pickSearchRoot('d:/other', ['d:/app'])).toBeUndefined()
+    expect(pickSearchRoot('d:/application', ['d:/app'])).toBeUndefined()
+    expect(pickSearchRoot(undefined, ['d:/app'])).toBe('d:/app')
+    expect(pickSearchRoot(undefined, ['d:/app', 'd:/lib'])).toBeUndefined()
+    expect(pickSearchRoot(undefined, [])).toBeUndefined()
+  })
+})
